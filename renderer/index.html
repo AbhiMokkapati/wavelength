@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' media: data: blob:; media-src media: blob:; connect-src media:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wavelength</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="liquid" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="7" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="26" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.2v13.6a1 1 0 0 0 1.5.85l11-6.8a1 1 0 0 0 0-1.7l-11-6.8A1 1 0 0 0 8 5.2z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path fill="currentColor" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path fill="currentColor" d="M6 5h2.2v14H6zM19.5 5.6v12.8a.8.8 0 0 1-1.25.66L9.6 12.66a.8.8 0 0 1 0-1.32l8.65-6.4a.8.8 0 0 1 1.25.66z"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path fill="currentColor" d="M15.8 5H18v14h-2.2zM4.5 5.6v12.8a.8.8 0 0 0 1.25.66l8.65-6.4a.8.8 0 0 0 0-1.32l-8.65-6.4A.8.8 0 0 0 4.5 5.6z"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M11 5 6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></g></symbol>
+    <symbol id="i-songs" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></symbol>
+    <symbol id="i-albums" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6"/></g></symbol>
+    <symbol id="i-artists" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></symbol>
+    <symbol id="i-now" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M3 12h2M8 7v10M13 4v16M18 8v8M21.5 12h-.5"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></g></symbol>
+    <symbol id="i-folder-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 11v5M9.5 13.5h5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-screen" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="13" height="10" rx="2"/><rect x="11" y="9" width="11" height="9" rx="2"/><path d="M6 20h5"/></g></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 6h12M3 12h12M3 18h7M18 15v6M15 18h6"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9zM19 16l.7 2.1L22 19l-2.3.9L19 22l-.7-2.1L16 19l2.3-.9z"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></g></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-viz" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></g></symbol>
+  </defs>
+</svg>
+
+<div class="bg" aria-hidden="true">
+  <div class="bg-layer on" id="bgA"></div>
+  <div class="bg-layer" id="bgB"></div>
+  <div class="bg-shade"></div>
+</div>
+
+<div class="app">
+  <header class="topbar">
+    <label class="search glass pill">
+      <svg class="ic"><use href="#i-search"/></svg>
+      <input id="search" type="text" placeholder="Search your library" spellcheck="false" autocomplete="off">
+    </label>
+  </header>
+
+  <aside class="sidebar glass">
+    <div class="brand"><span class="brand-dot"></span>Wavelength</div>
+    <nav id="nav">
+      <button data-view="now"><svg class="ic"><use href="#i-now"/></svg>Now Playing</button>
+      <button data-view="songs"><svg class="ic"><use href="#i-songs"/></svg>Songs</button>
+      <button data-view="albums"><svg class="ic"><use href="#i-albums"/></svg>Albums</button>
+      <button data-view="artists"><svg class="ic"><use href="#i-artists"/></svg>Artists</button>
+      <div class="nav-sep"></div>
+      <button data-view="foryou"><svg class="ic"><use href="#i-spark"/></svg>For You</button>
+      <button data-view="playlists"><svg class="ic"><use href="#i-list"/></svg>Playlists</button>
+    </nav>
+    <div class="grow"></div>
+    <div class="scan" id="scan" hidden>
+      <div class="scan-txt" id="scanTxt"></div>
+      <div class="scan-bar"><i id="scanBar"></i></div>
+    </div>
+    <button class="nav-btn" id="openSettings"><svg class="ic"><use href="#i-sliders"/></svg>Settings</button>
+  </aside>
+
+  <main id="main"></main>
+
+  <footer class="player glass">
+    <div class="p-left">
+      <div class="p-art"><img id="pArt" alt="" crossorigin="anonymous"></div>
+      <div class="p-meta">
+        <div class="p-title" id="pTitle">Nothing playing</div>
+        <div class="p-sub" id="pSub">Pick a song to start</div>
+      </div>
+    </div>
+    <div class="p-center">
+      <div class="controls">
+        <button class="icon-btn" id="bShuffle" title="Shuffle"><svg class="ic"><use href="#i-shuffle"/></svg></button>
+        <button class="icon-btn" id="bPrev" title="Previous"><svg class="ic lg"><use href="#i-prev"/></svg></button>
+        <button class="play-btn" id="bPlay" title="Play / Pause (Space)"><svg class="ic xl"><use id="playUse" href="#i-play"/></svg></button>
+        <button class="icon-btn" id="bNext" title="Next"><svg class="ic lg"><use href="#i-next"/></svg></button>
+        <button class="icon-btn" id="bRepeat" title="Repeat"><svg class="ic"><use href="#i-repeat"/></svg></button>
+      </div>
+      <div class="seekrow">
+        <span class="time" id="tCur">0:00</span>
+        <input type="range" id="seek" min="0" max="1000" value="0" step="1">
+        <span class="time" id="tDur">0:00</span>
+      </div>
+    </div>
+    <div class="p-right">
+      <button class="icon-btn" id="bEdge" title="Edge lights on second screen"><svg class="ic"><use href="#i-bolt"/></svg></button>
+      <button class="icon-btn" id="bDisplay" title="Show on second screen"><svg class="ic"><use href="#i-screen"/></svg></button>
+      <button class="icon-btn" id="bViz" title="Visualizer"><svg class="ic"><use href="#i-viz"/></svg></button>
+      <button class="icon-btn" id="bMute" title="Mute"><svg class="ic"><use id="volUse" href="#i-volume"/></svg></button>
+      <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8">
+    </div>
+  </footer>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet glass" role="dialog" aria-label="Settings">
+    <div class="sheet-h"><h2>Settings</h2><button class="icon-btn" id="closeSettings"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="sheet-b" id="settingsBody"></div>
+  </div>
+</div>
+<div class="modal" id="dlg" hidden>
+  <form class="sheet glass small" id="dlgForm">
+    <div class="sheet-h"><h2 id="dlgTitle"></h2></div>
+    <input type="text" id="dlgInput" maxlength="80" spellcheck="false" autocomplete="off">
+    <div class="dlg-btns"><button type="button" class="chip glass" id="dlgCancel">Cancel</button><button type="submit" class="chip glass accent" id="dlgOk">Save</button></div>
+  </form>
+</div>
+<div class="modal" id="lyEd" hidden>
+  <form class="sheet glass wide" id="lyEdForm">
+    <div class="sheet-h"><h2>Lyrics</h2></div>
+    <div class="ed-song" id="lyEdSong"></div>
+    <textarea id="lyEdText" spellcheck="false" placeholder="Paste the lyrics here. Plain text works, and so do timed lines like [01:23.45] words."></textarea>
+    <div class="dlg-btns"><button type="button" class="chip glass" id="lyEdFile">Open a .lrc / .txt file…</button><span class="spacer"></span>
+      <button type="button" class="chip glass" id="lyEdCancel">Cancel</button><button type="button" class="chip glass" id="lyEdSync">Time it while playing…</button><button type="submit" class="chip glass accent">Save</button></div>
+  </form>
+</div>
+<div class="modal" id="lyFix" hidden>
+  <div class="sheet glass wide">
+    <div class="sheet-h"><h2>Choose lyrics</h2><button class="icon-btn" id="lyFixClose" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <form class="fix-q" id="lyFixForm"><input type="text" id="lyFixTitle" placeholder="Title" spellcheck="false" autocomplete="off"><input type="text" id="lyFixArtist" placeholder="Artist" spellcheck="false" autocomplete="off"><button type="submit" class="chip glass accent">Search</button></form>
+    <div class="fix-list" id="lyFixList"></div>
+  </div>
+</div>
+<div class="modal sync" id="lySync" hidden>
+  <div class="sheet glass wide" id="lySyncBox" tabindex="-1">
+    <div class="sheet-h"><h2>Tap along</h2><span class="sync-t"><span id="lySyncCount"></span> · <span id="lySyncTime">0:00</span></span></div>
+    <p class="sync-help">Press <kbd>Space</kbd> the moment each line starts being sung. <kbd>Backspace</kbd> undoes the last tap.</p>
+    <div class="sync-lines" id="lySyncLines"></div>
+    <div class="dlg-btns"><button type="button" class="chip glass" id="lySyncPlay" tabindex="-1">Play / pause</button><button type="button" class="chip glass" id="lySyncUndo" tabindex="-1">Undo</button><span class="spacer"></span>
+      <button type="button" class="chip glass" id="lySyncCancel" tabindex="-1">Cancel</button><button type="button" class="chip glass accent" id="lySyncTap" tabindex="-1">Tap</button></div>
+  </div>
+</div>
+<div class="menu glass" id="menu" hidden></div>
+<canvas id="edge" hidden></canvas>
+<div class="toast glass pill" id="toast" hidden></div>
+
+<audio id="audio" crossorigin="anonymous" preload="auto"></audio>
+<audio id="audio2" crossorigin="anonymous" preload="auto"></audio>
+<script src="analysis.js"></script>
+<script src="mixes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' media: data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Wavelength</title>
+<style>
+  :root { --accent: #8f7cff; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: #12121a; color: #fff; user-select: none;
+    font: 13px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  body { display: flex; align-items: center; gap: 12px; padding: 12px 14px 16px 12px; -webkit-app-region: drag; position: relative;
+    background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 32%, transparent), transparent 62%), #12121a; }
+  button, .bar { -webkit-app-region: no-drag; }
+  .art { width: 72px; height: 72px; flex: none; border-radius: 10px; background: #1d1d27 center / cover no-repeat; box-shadow: 0 6px 18px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .1); }
+  .meta { min-width: 0; flex: 1; }
+  .t { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .a { color: rgba(255, 255, 255, .62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px; }
+  .ctl { display: flex; gap: 4px; align-items: center; }
+  button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: rgba(255, 255, 255, .8); display: grid; place-items: center; cursor: pointer; padding: 0; }
+  button:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+  button.play { background: #fff; color: #111; width: 36px; height: 36px; }
+  button.play:hover { background: #fff; filter: brightness(.9); }
+  svg { width: 18px; height: 18px; }
+  .spacer { flex: 1; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; cursor: pointer; }
+  .bar i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: rgba(255, 255, 255, .16); }
+  .bar b { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--accent); }
+  .bar:hover i, .bar:hover b { height: 5px; }
+</style>
+</head>
+<body>
+  <div class="art" id="art"></div>
+  <div class="meta">
+    <div class="t" id="t">Nothing playing</div>
+    <div class="a" id="a">&nbsp;</div>
+    <div class="ctl">
+      <button id="prev" title="Previous"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 5h2.2v14H6zM19.5 5.6v12.8a.8.8 0 0 1-1.25.66L9.6 12.66a.8.8 0 0 1 0-1.32l8.65-6.4a.8.8 0 0 1 1.25.66z"/></svg></button>
+      <button id="play" class="play" title="Play / Pause"><svg viewBox="0 0 24 24" id="pi"><path fill="currentColor" d="M8 5.2v13.6a1 1 0 0 0 1.5.85l11-6.8a1 1 0 0 0 0-1.7l-11-6.8A1 1 0 0 0 8 5.2z"/></svg></button>
+      <button id="next" title="Next"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M15.8 5H18v14h-2.2zM4.5 5.6v12.8a.8.8 0 0 0 1.25.66l8.65-6.4a.8.8 0 0 0 0-1.32l-8.65-6.4A.8.8 0 0 0 4.5 5.6z"/></svg></button>
+      <span class="spacer"></span>
+      <button id="expand" title="Back to the full player"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
+    </div>
+  </div>
+  <div class="bar" id="bar"><i></i><b id="fill"></b></div>
+  <script src="mini.js"></script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+{
+  "name": "wavelength",
+  "productName": "Wavelength",
+  "version": "0.2.1",
+  "description": "A local-library music player with a spinning record, synced lyrics and liquid glass UI",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/audit.test.js",
+    "dist": "electron-builder --win nsis",
+    "pack": "electron-builder --win --dir"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "music-metadata": "^12.3.2"
+  },
+  "devDependencies": {
+    "electron-builder": "^26.18.0",
+    "electron": "^45.1.0"
+  },
+  "author": "Wavelength",
+  "build": {
+    "appId": "com.wavelength.player",
+    "productName": "Wavelength",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "native.js",
+      "preload.js",
+      "mini-preload.js",
+      "safe.js",
+      "renderer/**/*",
+      "build/icon.png",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico",
+      "fileAssociations": [
+        {
+          "ext": "mp3",
+          "name": "MP3 audio file",
+          "description": "MP3 audio file",
+          "role": "Viewer"
+        },
+        {
+          "ext": "flac",
+          "name": "FLAC audio file",
+          "description": "FLAC audio file",
+          "role": "Viewer"
+        },
+        {
+          "ext": "m4a",
+          "name": "M4A audio file",
+          "description": "M4A audio file",
+          "role": "Viewer"
+        },
+        {
+          "ext": "aac",
+          "name": "AAC audio file",
+          "description": "AAC audio file",
+          "role": "Viewer"
+        },
+        {
+          "ext": "ogg",
+          "name": "OGG audio file",
+          "description": "OGG audio file",
+          "role": "Viewer"
+        },
+        {
+          "ext": "opus",
+          "name": "OPUS audio file",
+          "description": "OPUS audio file",
+          "role": "Viewer"
+        },
+        {
+          "ext": "wav",
+          "name": "WAV audio file",
+          "description": "WAV audio file",
+          "role": "Viewer"
+        },
+        {
+          "ext": "wma",
+          "name": "WMA audio file",
+          "description": "WMA audio file",
+          "role": "Viewer"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Wavelength"
+    }
+  }
+}
