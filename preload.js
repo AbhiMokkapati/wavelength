@@ -6,6 +6,11 @@ contextBridge.exposeInMainWorld('api', {
   addFolder: () => ipcRenderer.invoke('folders:add'),
   removeFolder: (f) => ipcRenderer.invoke('folders:remove', f),
   setSetting: (k, v) => ipcRenderer.invoke('settings:set', k, v),
+  getLiveLyrics: (meta) => ipcRenderer.invoke('lyrics:live', meta),
+  liveStart: () => ipcRenderer.invoke('live:start'),
+  liveStop: () => ipcRenderer.send('live:stop'),
+  liveCmd: (cmd, arg) => ipcRenderer.send('live:cmd', cmd, arg),
+  onLiveNow: (cb) => ipcRenderer.on('live:now', (_e, s) => cb(s)),
   getLyrics: (id) => ipcRenderer.invoke('lyrics:get', id),
   retryLyrics: (id) => ipcRenderer.invoke('lyrics:retry', id),
   searchLyrics: (title, artist) => ipcRenderer.invoke('lyrics:search', title, artist),
@@ -68,13 +73,16 @@ if (!new URLSearchParams(location.search).has('display')) {
     const decks = [$('#audio'), $('#audio2')].filter(Boolean);
     const el = decks.find((a) => !a.paused) || decks.find((a) => a.currentTime > 0) || decks[0];
     const title = $('#pTitle')?.textContent || '';
+    // in live mode the clock belongs to another player: the app's own time labels are the only copy of it here
+    const live = document.body.classList.contains('live');
+    const secs = (s) => { const m = /^(\d+):(\d{2})$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : 0; };
     const s = {
       playing: !document.body.classList.contains('paused') && !!title && title !== 'Nothing playing',
       title: title === 'Nothing playing' ? '' : title,
       artist: ($('#pSub')?.textContent || '').split(' · ')[0],
-      cur: Math.floor(el?.currentTime || 0),
-      dur: Math.floor(el?.duration || 0) || 0,
-      art: title && title !== 'Nothing playing' ? $('#pArt')?.src || '' : '',
+      cur: live ? secs($('#tCur')?.textContent) : Math.floor(el?.currentTime || 0),
+      dur: live ? secs($('#tDur')?.textContent) : Math.floor(el?.duration || 0) || 0,
+      art: !live && title && title !== 'Nothing playing' ? $('#pArt')?.src || '' : '',
     };
     const key = JSON.stringify(s);
     if (key !== last) { last = key; ipcRenderer.send('native:state', s); }

@@ -66,7 +66,7 @@ body.vinyl-color .record { background: radial-gradient(circle at 50% 50%, rgba(v
   function frame() {
     requestAnimationFrame(frame);
     const stage = $('#stage');
-    const an = analysers[0];
+    const an = (document.body.classList.contains('live') && window.__liveAnalyser) || analysers[0]; // live mode listens on its own analyser
     if (!stage || !an || document.hidden) return;
     let v = 0;
     if (!document.body.classList.contains('paused')) {
@@ -96,7 +96,7 @@ body.vinyl-color .record { background: radial-gradient(circle at 50% 50%, rgba(v
   };
 
   document.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || document.body.classList.contains('live')) return; // nothing local to scratch in live mode
     const rec = e.target.closest?.('.rwrap');
     const box = $('#rbox');
     const deck = activeDeck();

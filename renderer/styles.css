@@ -361,3 +361,6 @@ kbd { padding: 1px 7px; border-radius: 6px; background: rgba(255, 255, 255, .16)
 .sync-lines p { margin: 0; font-size: 18px; font-weight: 650; color: rgba(255, 255, 255, .4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.3em; }
 .sync-lines p.prev { color: rgba(255, 255, 255, .22); }
 .sync-lines p.cur { font-size: 28px; color: #fff; text-shadow: 0 0 26px rgba(var(--accent-rgb), .6); white-space: normal; }
+
+/* live mode: the other player owns the queue, shuffle, repeat and volume */
+body.live #bShuffle, body.live #bRepeat, body.live #bMute, body.live #vol { opacity: .3; pointer-events: none; }

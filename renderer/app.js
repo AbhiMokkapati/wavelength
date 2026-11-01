@@ -5,7 +5,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (s) => { if (!isFinite(s)) return '0:00'; s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const icon = (n) => `<svg class="ic"><use href="#i-${n}"/></svg>`;
-  const artUrl = (t) => (t ? `media://art/${t.artKey}` : '');
+  const artUrl = (t) => (!t ? '' : t.live ? t.artSrc || '' : `media://art/${t.artKey}`);
   const APP = 'Wavelength';
   // the storage key keeps the app's old name so saved volume / shuffle / last song survive the rename
   const store = {
@@ -21,7 +21,7 @@
     shuffle: false, repeat: 'off', playing: false,
     lyrics: null, lyricIdx: -1, viewList: [],
     scanning: false, vizOn: true, tab: 'lyrics',
-    lyStat: null, lyScan: null, playlists: [], stats: {}, analysis: {}, mixes: null, mixBump: 0, xfade: 6, autocue: true, counted: false,
+    lyStat: null, lyScan: null, playlists: [], stats: {}, analysis: {}, mixes: null, mixBump: 0, xfade: 6, autocue: true, smartNext: true, single: false, auto: false, counted: false,
   };
 
   // The second-screen window loads this same page with ?display=1: no audio, it mirrors the main window's state.
@@ -30,7 +30,18 @@
   const mirror = { t: 0, at: 0, playing: false, bars: null, on: false };
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const send = (msg) => { if (mirror.on && !DISPLAY) api.mirrorSend(msg); };
-  const curTime = () => (DISPLAY ? mirror.t + (mirror.playing ? (performance.now() - mirror.at) / 1000 : 0) : audio.currentTime);
+  // Live mode (see startLive): the app visualises whatever the PC is playing and the song's own player keeps the sound
+  // and the clock, so position and length come from that player instead of the <audio> element.
+  const LIVE = { on: false, stream: null, src: null, an: null, np: null, at: 0, key: '', timer: 0, loud: 0, quiet: 0, prev: null };
+  const livePos = () => {
+    const n = LIVE.np;
+    if (!n || n.none) return 0;
+    const p = n.pos + (S.playing ? (performance.now() - LIVE.at) / 1000 : 0);
+    return n.dur > 0 ? Math.min(p, n.dur) : p;
+  };
+  const clock = () => (LIVE.on ? livePos() : audio.currentTime);
+  const durNow = () => (LIVE.on ? S.cur?.duration || 0 : audio.duration || 0);
+  const curTime = () => (DISPLAY ? mirror.t + (mirror.playing ? (performance.now() - mirror.at) / 1000 : 0) : clock());
 
   // two decks so one song can fade into the next; `audio` always points at the one the listener is hearing
   const decks = [{ el: $('#audio'), tid: null }, { el: $('#audio2'), tid: null }];
@@ -303,6 +314,7 @@
   function playList(list, startId, { shuffle } = {}) {
     if (!list.length) return;
     if (shuffle != null) { S.shuffle = shuffle; syncModes(); }
+    S.single = false; S.auto = false;
     S.orig = list.map((t) => t.id);
     const first = startId || (S.shuffle ? S.orig[Math.floor(Math.random() * S.orig.length)] : S.orig[0]);
     buildQueue(first);
@@ -372,32 +384,63 @@
   }
 
   function start() {
+    if (LIVE.on) return api.liveCmd('play');
     ensureGraph();
     ctx.resume();
     audio.play().catch(() => {});
   }
-  const pauseNow = () => { cancelMix(); audio.pause(); };
-  const toggle = () => { if (!S.cur) return; if (audio.paused) start(); else pauseNow(); };
+  const pauseNow = () => { if (LIVE.on) return api.liveCmd('pause'); cancelMix(); audio.pause(); };
+  const toggle = () => { if (LIVE.on) return api.liveCmd('toggle'); if (!S.cur) return; if (audio.paused) start(); else pauseNow(); };
   function seekTo(sec) {
+    if (LIVE.on) { // the other player does the seeking; move our clock now so the bar doesn't wait for its next report
+      if (LIVE.np && !LIVE.np.none && LIVE.np.dur > 0) {
+        LIVE.np = { ...LIVE.np, pos: sec }; LIVE.at = performance.now();
+        clearTimeout(LIVE.seekT); // a drag fires this many times a second, and each command is a process launch
+        LIVE.seekT = setTimeout(() => api.liveCmd('seek', sec), 250);
+      }
+      return;
+    }
     if (mix && !mix.swapped) cancelMix(); // dragging back into the outgoing song cancels the blend
     audio.currentTime = sec;
   }
 
+  // Single song with "keep going" on: scan the library for the best-fitting songs and queue them after it.
+  function canCurate() { return S.smartNext && (S.single || S.auto) && S.cur && S.tracks.length > 1; }
+  function curateMore() {
+    const seed = S.byId.get(S.queue[S.queue.length - 1]) || S.cur;
+    const picks = window.Mixes.similar(seed, S.tracks, S.stats, new Set(S.queue));
+    if (!picks.length) { S.single = S.auto = false; return false; } // library exhausted: stop asking
+    for (const t of picks) { S.queue.push(t.id); S.orig.push(t.id); }
+    S.single = false; S.auto = true;
+    paintQueue();
+    return true;
+  }
+  function playOnly(id) {
+    S.single = true; S.auto = false;
+    S.orig = [id]; S.queue = [id]; S.qi = 0;
+    loadAt(0, true);
+    toast(S.smartNext ? 'Playing this song, then similar ones from your library' : 'Playing this song only');
+  }
+
   function nextIndex() {
     if (!S.queue.length) return -1;
+    if (S.qi + 1 >= S.queue.length ? canCurate() : S.auto && S.smartNext && S.qi + 3 >= S.queue.length) curateMore(); // keep the curated list topped up
     if (S.qi + 1 < S.queue.length) return S.qi + 1;
     return S.repeat === 'all' && !S.shuffle ? 0 : -1;
   }
 
   function next(auto = false) {
+    if (LIVE.on) { if (!auto) api.liveCmd('next'); return; }
     if (!S.queue.length) return;
     if (auto && S.repeat === 'one') { audio.currentTime = 0; start(); return; }
     if (!auto && S.cur && !S.counted && audio.currentTime < 20) noteStat(S.cur, 'skips');
+    if (S.qi + 1 >= S.queue.length && canCurate()) curateMore();
     if (S.qi + 1 < S.queue.length) return loadAt(S.qi + 1, true);
     if (S.repeat === 'all') { if (S.shuffle) buildQueue(null); return loadAt(0, true); }
     if (auto) { audio.pause(); audio.currentTime = 0; }
   }
   function prev() {
+    if (LIVE.on) return api.liveCmd('prev');
     if (!S.queue.length) return;
     if (audio.currentTime > 3 || S.qi === 0) { seekTo(0); return; }
     loadAt(S.qi - 1, !audio.paused || S.playing);
@@ -414,28 +457,52 @@
     d.el.src = trackUrl(t);
   }
 
-  function startMix(ni, xf, lead = 0.05) {
+  const seekDeck = (el, t) => new Promise((res) => {
+    const done = () => { el.removeEventListener('seeked', done); clearTimeout(to); res(); };
+    const to = setTimeout(done, 900);
+    el.addEventListener('seeked', done);
+    el.currentTime = t;
+  });
+  const EQ_N = 64;
+  const upCurve = new Float32Array(EQ_N), downCurve = new Float32Array(EQ_N);
+  for (let i = 0; i < EQ_N; i++) { const x = (i / (EQ_N - 1)) * Math.PI / 2; upCurve[i] = Math.sin(x); downCurve[i] = Math.cos(x); } // equal power
+
+  // The incoming deck is cued and already playing (silent) before the fade is scheduled, so the fade-in starts on real
+  // audio instead of on whatever the decoder happened to be doing; length is measured against the song's real end.
+  async function startMix(ni, xf, lead = 0.05) {
     const t = S.byId.get(S.queue[ni]);
     const to = idleDeck(), from = deckOf(audio);
     if (!t || to.err) return;
     if (to.tid !== t.id) { prepareNext(ni); return; }
-    if (to.el.readyState < 2) return; // still buffering: the timer tries again in 250 ms
-    const cue = cueIn(t, S.cur);
-    if (cue && Math.abs(to.el.currentTime - cue) > 0.3) to.el.currentTime = cue;
+    if (to.el.readyState < 2) return; // still buffering: the timer tries again shortly
     ensureGraph();
     ctx.resume();
-    const at = ctx.currentTime + lead, N = 48;
-    const up = new Float32Array(N), dn = new Float32Array(N);
-    for (let i = 0; i < N; i++) { const x = (i / (N - 1)) * Math.PI / 2; up[i] = Math.sin(x); dn[i] = Math.cos(x); } // equal power
-    for (const [d, curve] of [[to, up], [from, dn]]) {
-      d.gain.gain.cancelScheduledValues(0);
-      d.gain.gain.setValueCurveAtTime(curve, at, xf);
+    const cue = cueIn(t, S.cur);
+    const m = mix = { from, to, ni, swapped: false };
+    if (xf < 0.1) { // gapless hand-over: no time for a silent pre-roll
+      if (cue && Math.abs(to.el.currentTime - cue) > 0.3) to.el.currentTime = cue;
+      to.el.volume = audio.volume;
+      scheduleFade(m, ctx.currentTime + lead, xf);
+      to.el.play().catch(() => {});
+      return;
     }
+    if (cue && Math.abs(to.el.currentTime - cue) > 0.3) await seekDeck(to.el, cue);
+    if (mix !== m) return;
+    setGain(to, 0);
     to.el.volume = audio.volume;
-    to.el.play().catch(() => {});
-    mix = { from, to, ni, swapped: false };
-    mix.t1 = setTimeout(swapDecks, xf * 500); // the UI switches to the new song at the midpoint of the blend
-    mix.t2 = setTimeout(endMix, xf * 1000 + 150);
+    try { await to.el.play(); } catch { if (mix === m) cancelMix(); return; }
+    if (mix !== m) { to.el.pause(); return; }
+    const rest = cueOut(S.cur, t, audio.duration) - audio.currentTime;
+    scheduleFade(m, ctx.currentTime + 0.02, Math.max(1, Math.min(xf, rest)));
+  }
+  function scheduleFade(m, at, len) {
+    for (const [d, curve] of [[m.to, upCurve], [m.from, downCurve]]) {
+      d.gain.gain.cancelScheduledValues(0);
+      d.gain.gain.setValueAtTime(curve[0], at);
+      d.gain.gain.setValueCurveAtTime(curve, at + 0.001, len);
+    }
+    m.t1 = setTimeout(swapDecks, len * 500); // the UI switches to the new song at the midpoint of the blend
+    m.t2 = setTimeout(endMix, len * 1000 + 150);
   }
 
   function swapDecks() {
@@ -484,7 +551,7 @@
     const xf = seamless(S.cur, nt) ? 0 : Math.min(S.xfade, dur * 0.4);
     if (remain <= xf + 12) prepareNext(ni);
     if (xf > 0) {
-      if (remain <= xf && remain > 0.3) startMix(ni, Math.max(1, Math.min(xf, remain)));
+      if (remain <= xf + 0.12 && remain > 0.3) startMix(ni, Math.max(1, Math.min(xf, remain)));
     } else {
       if (remain <= 0.6) armGapless(ni);
       if (remain <= 0 && out < dur - 0.8) next(true); // fallback if the pre-loaded deck never became ready
@@ -506,7 +573,7 @@
       startMix(ni, 0.03, 0.005);
     }, Math.max(0, left - 0.03) * 1000);
   }
-  setInterval(mixerTick, 250);
+  setInterval(mixerTick, 100);
 
   // events only count for the deck you are hearing; the other one is fading in or out
   const onActive = (ev, fn) => decks.forEach((d) => d.el.addEventListener(ev, (e) => { if (e.target === audio) fn(e); }));
@@ -527,8 +594,8 @@
     $('#playUse').setAttribute('href', S.playing ? '#i-pause' : '#i-play');
     api.setPlaying(S.playing); // main process blocks app suspension while a song plays
     // tell the second screen right away: the throttled time stream stops once playback does, so it would never hear about a pause
-    send({ type: 'state', playing: S.playing, t: audio.currentTime });
-    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = S.playing ? 'playing' : 'paused';
+    send({ type: 'state', playing: S.playing, t: clock() });
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = LIVE.on ? 'none' : S.playing ? 'playing' : 'paused'; // live: the other player keeps the media keys
   }
 
   function syncModes() {
@@ -599,10 +666,10 @@
     pa.style.visibility = '';
     pa.src = artUrl(t);
     document.title = `${t.title} · ${t.artist || APP}`;
-    store.set({ lastId: id });
+    if (!t.live) store.set({ lastId: id });
     S.counted = false;
     $('#tCur').textContent = '0:00';
-    $('#tDur').textContent = fmt(t.duration);
+    $('#tDur').textContent = t.live && !t.duration ? 'Live' : fmt(t.duration);
 
     setBackground(artUrl(t));
     S.accent = null;
@@ -612,7 +679,7 @@
       send({ type: 'accent', accent: S.accent });
     });
 
-    if ('mediaSession' in navigator) {
+    if ('mediaSession' in navigator && !t.live) { // in live mode the real player owns the system media controls
       const meta = { title: t.title, artist: t.artist, album: t.album };
       navigator.mediaSession.metadata = new MediaMetadata(meta);
       // media session only accepts blob/http/data artwork, so hand it a blob of the cover
@@ -629,11 +696,18 @@
     paintNow(true, false);
     markPlaying();
     send({ type: 'track', track: t, lyrics: null });
-    api.getLyrics(id).then((ly) => {
+    const lookup = !t.live ? api.getLyrics(id)
+      : t.unknown ? Promise.resolve({ none: true })
+      : api.getLiveLyrics({ title: t.title, artist: t.artist, album: t.album, duration: t.duration });
+    lookup.then((ly) => {
       if (S.cur?.id !== id) return;
       S.lyrics = ly || { none: true };
       paintLyrics();
       send({ type: 'lyrics', lyrics: S.lyrics });
+    }).catch(() => {
+      if (S.cur?.id !== id) return;
+      S.lyrics = { none: true, reason: 'network' };
+      paintLyrics();
     });
   }
 
@@ -684,7 +758,7 @@
     const t = S.cur;
     if (animate && t) swapRecord(!fresh); else paintDisc();
     $('#npMeta').innerHTML = t
-      ? `<h2>${esc(t.title)}</h2><p><a data-goto-artist="${esc(t.albumArtist || t.artist)}">${esc(t.artist || 'Unknown Artist')}</a>${t.album ? ' — ' + esc(t.album) : ''}</p>`
+      ? `<h2>${esc(t.title)}</h2><p>${t.live ? esc(t.artist || '') : `<a data-goto-artist="${esc(t.albumArtist || t.artist)}">${esc(t.artist || 'Unknown Artist')}</a>`}${t.album ? (t.artist ? ' — ' : '') + esc(t.album) : ''}</p>`
       : '<div class="np-empty"><h2>Nothing playing</h2><p>Choose a song from your library.</p></div>';
     setTab(S.tab);
     paintLyrics();
@@ -753,6 +827,7 @@
   function paintQueue() {
     const el = $('#queue');
     if (!el) return;
+    if (LIVE.on) { el.innerHTML = '<div class="ly-msg"><b>Live audio</b>What plays next is up to the player.</div>'; return; }
     const upcoming = S.queue.slice(S.qi + 1, S.qi + 201).map((id) => S.byId.get(id)).filter(Boolean);
     el.innerHTML = upcoming.length
       ? `<div class="qlist list">${upcoming.map((t, i) => rowHtml(t, S.qi + 1 + i, true, i + 1).replace('class="row', 'data-q="1" class="row')).join('')}</div>`
@@ -779,8 +854,9 @@
     if (!vctx) return false;
     const W = viz.width;
     vctx.clearRect(0, 0, W, W);
-    const live = S.playing && S.vizOn && (DISPLAY ? !!mirror.bars : !!analyser);
-    if (live && !DISPLAY) analyser.getByteFrequencyData(freq);
+    const an = LIVE.on ? LIVE.an : analyser; // live mode listens on its own analyser, which never reaches the speakers
+    const live = S.playing && S.vizOn && (DISPLAY ? !!mirror.bars : !!an);
+    if (live && !DISPLAY) an.getByteFrequencyData(freq);
     const N = bars.length;
     let energy = 0, bsum = 0;
     for (let i = 0; i < N; i++) {
@@ -905,11 +981,11 @@
   });
 
   function tick() {
-    const dur = audio.duration || S.cur?.duration || 0;
+    const dur = LIVE.on ? durNow() : audio.duration || S.cur?.duration || 0;
     const cur = curTime() || 0;
     if (mirror.on && !DISPLAY && performance.now() - (mirror.lastSend || 0) > 45) {
       mirror.lastSend = performance.now();
-      send({ type: 'time', t: audio.currentTime, playing: S.playing, bars: Array.from(bars, (b) => Math.round(b * 100) / 100) });
+      send({ type: 'time', t: clock(), playing: S.playing, bars: Array.from(bars, (b) => Math.round(b * 100) / 100) });
     }
     const seek = $('#seek');
     if (!seeking && dur) {
@@ -933,15 +1009,156 @@
   }
   function kick() { if (!raf) raf = requestAnimationFrame(loop); }
 
+  // ---------- live mode ----------
+  // Listens to the PC's own audio output (Spotify, YouTube Music in a browser, anything) and reads what is playing from
+  // the Windows media controls. The sound keeps coming from that player: the captured audio only feeds the visualizer,
+  // it is never routed back out, which would echo.
+  const liveTrack = (np) => (np.none || !np.title
+    ? { id: 'live:none', live: true, unknown: true, title: 'System audio', artist: '', album: '', albumArtist: '', artSrc: '', duration: 0 }
+    : { id: 'live:' + np.key, live: true, title: np.title, artist: np.artist, album: np.album, albumArtist: np.artist, artSrc: np.art || '', duration: np.dur });
+
+  function setLivePlaying(p) {
+    if (p === S.playing) return;
+    S.playing = p;
+    setPlayingUi();
+    kick();
+  }
+
+  // the cover can arrive a poll or two after the title
+  function liveArt(t) {
+    const id = t.id, url = artUrl(t);
+    const pa = $('#pArt');
+    if (pa) { pa.style.visibility = ''; pa.src = url; }
+    setBackground(url);
+    extractColor(url).then((c) => {
+      if (S.cur?.id !== id) return;
+      setAccent(c || [143, 124, 255]);
+      send({ type: 'accent', accent: S.accent });
+    });
+    if (S.view.type === 'now') paintDisc();
+    send({ type: 'track', track: t, lyrics: S.lyrics });
+  }
+
+  function onLiveNow(np) {
+    if (!LIVE.on) return;
+    if (np.error) {
+      if (!LIVE.warned) { LIVE.warned = true; toast('Can’t read what’s playing, so there are no lyrics, only the visualizer'); }
+      np = { none: true };
+    }
+    LIVE.at = performance.now();
+    const key = np.none || !np.title ? 'none' : np.key;
+    if (key === LIVE.key && !np.art && LIVE.np?.art) np = { ...np, art: LIVE.np.art }; // the player sends the cover once per song
+    LIVE.np = np;
+    if (key !== LIVE.key) {
+      LIVE.key = key;
+      S.cur = liveTrack(np);
+      onTrackChange();
+      if (key === 'none') setLivePlaying(LIVE.loud >= 2);
+    } else if (!S.cur.unknown) {
+      const t = S.cur;
+      if (np.art && t.artSrc !== np.art) { t.artSrc = np.art; liveArt(t); }
+      if (np.dur !== t.duration) { t.duration = np.dur; $('#tDur').textContent = np.dur ? fmt(np.dur) : 'Live'; }
+    }
+    if (key !== 'none') setLivePlaying(!!np.playing);
+  }
+
+  // with nothing reporting, loudness decides whether the record spins: quiet for ~3 s means stopped
+  const liveBuf = new Uint8Array(256);
+  function liveLevel() {
+    if (!LIVE.an) return;
+    LIVE.an.getByteFrequencyData(liveBuf);
+    let s = 0;
+    for (let i = 0; i < liveBuf.length; i++) s += liveBuf[i];
+    if (s / liveBuf.length > 4) { LIVE.loud++; LIVE.quiet = 0; } else { LIVE.quiet++; LIVE.loud = 0; }
+    if (LIVE.key !== 'none') return;
+    if (LIVE.loud >= 2) setLivePlaying(true);
+    else if (LIVE.quiet >= 10) setLivePlaying(false);
+  }
+
+  async function startLive() {
+    if (LIVE.on || DISPLAY) return;
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    } catch { toast('Couldn’t listen to the PC’s audio'); return; }
+    stream.getVideoTracks().forEach((t) => { t.stop(); stream.removeTrack(t); }); // only the sound was wanted
+    const track = stream.getAudioTracks()[0];
+    if (!track) { stream.getTracks().forEach((t) => t.stop()); toast('No system audio to listen to'); return; }
+    if (!(await api.liveStart())) { stream.getTracks().forEach((t) => t.stop()); toast('Live audio needs Windows'); return; }
+    if (!audio.paused || mix) pauseNow(); // park the local player; its song comes back when live mode ends
+    ensureGraph();
+    ctx.resume();
+    LIVE.stream = stream;
+    LIVE.src = ctx.createMediaStreamSource(stream);
+    LIVE.an = ctx.createAnalyser();
+    LIVE.an.fftSize = 512;
+    LIVE.an.smoothingTimeConstant = 0.8;
+    LIVE.src.connect(LIVE.an); // deliberately not connected to the destination
+    window.__liveAnalyser = LIVE.an; // record.js reads its bass pulse from here
+    track.addEventListener('ended', stopLive);
+    LIVE.prev = S.cur;
+    LIVE.on = true;
+    LIVE.np = null; LIVE.warned = false; LIVE.loud = LIVE.quiet = 0;
+    LIVE.timer = setInterval(liveLevel, 300);
+    document.body.classList.add('live');
+    $('#bLive').classList.add('on');
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
+    S.playing = false;
+    LIVE.key = 'none';
+    S.cur = liveTrack({ none: true });
+    onTrackChange();
+    setPlayingUi();
+    go({ type: 'now' });
+  }
+
+  function stopLive() {
+    if (!LIVE.on) return;
+    LIVE.on = false;
+    clearInterval(LIVE.timer);
+    clearTimeout(LIVE.seekT);
+    api.liveStop();
+    LIVE.stream?.getTracks().forEach((t) => t.stop());
+    try { LIVE.src?.disconnect(); } catch { /* already gone */ }
+    LIVE.stream = LIVE.src = LIVE.an = LIVE.np = null;
+    window.__liveAnalyser = null;
+    LIVE.key = '';
+    document.body.classList.remove('live');
+    $('#bLive').classList.remove('on');
+    S.playing = false;
+    const back = LIVE.prev;
+    LIVE.prev = null;
+    S.lyrics = null;
+    if (back && S.byId.has(back.id)) {
+      S.cur = back;
+      onTrackChange();
+    } else {
+      S.cur = null;
+      $('#pTitle').textContent = 'Nothing playing';
+      $('#pSub').textContent = 'Pick a song to start';
+      $('#pArt').removeAttribute('src');
+      $('#tCur').textContent = '0:00';
+      $('#tDur').textContent = '0:00';
+      document.title = APP;
+      setBackground('');
+      paintNow(false, true);
+      send({ type: 'track', track: null, lyrics: null });
+    }
+    setPlayingUi();
+    kick();
+  }
+
+  $('#bLive').addEventListener('click', () => { if (LIVE.on) stopLive(); else startLive(); });
+  if (!DISPLAY) api.onLiveNow(onLiveNow);
+
   // ---------- controls ----------
   let seeking = false;
   const seek = $('#seek');
   seek.addEventListener('pointerdown', () => { seeking = true; });
   seek.addEventListener('input', () => {
-    const dur = audio.duration || 0;
+    const dur = durNow();
     seek.style.setProperty('--p', seek.value / 10 + '%');
     if (dur) seekTo((seek.value / 1000) * dur);
-    $('#tCur').textContent = fmt(audio.currentTime);
+    $('#tCur').textContent = fmt(clock());
   });
   seek.addEventListener('change', () => { seeking = false; });
 
@@ -1006,6 +1223,7 @@
         const i = S.queue.indexOf(row.dataset.id, S.qi + 1);
         loadAt(i, true);
       } else {
+        S.single = false; S.auto = false;
         S.orig = S.viewList.map((t) => t.id);
         buildQueue(row.dataset.id);
         loadAt(S.qi, true);
@@ -1074,10 +1292,10 @@
     if ((e.ctrlKey || e.metaKey) && e.key === 'f') { e.preventDefault(); $('#search').focus(); return; }
     if (typing) return;
     if (e.key === ' ') { e.preventDefault(); toggle(); }
-    else if (e.key === 'ArrowRight') seekTo(Math.min(audio.duration || 0, audio.currentTime + 5));
-    else if (e.key === 'ArrowLeft') seekTo(Math.max(0, audio.currentTime - 5));
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setVolume(audio.volume + 0.05); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); setVolume(audio.volume - 0.05); }
+    else if (e.key === 'ArrowRight') seekTo(Math.min(durNow(), clock() + 5));
+    else if (e.key === 'ArrowLeft') seekTo(Math.max(0, clock() - 5));
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (!LIVE.on) setVolume(audio.volume + 0.05); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); if (!LIVE.on) setVolume(audio.volume - 0.05); }
     else if (e.key === 'n') next(false);
     else if (e.key === 'p') prev();
   });
@@ -1150,7 +1368,7 @@
     if (!S.byId.get(id)) return;
     const inPl = S.view.type === 'playlist';
     menuEl.innerHTML = [
-      '<button data-m="next">Play next</button>', '<button data-m="queue">Add to queue</button>', '<div class="m-sep"></div>', '<div class="m-h">Add to playlist</div>',
+      '<button data-m="only">Play this song, then similar</button>', '<button data-m="next">Play next</button>', '<button data-m="queue">Add to queue</button>', '<div class="m-sep"></div>', '<div class="m-h">Add to playlist</div>',
       ...S.playlists.map((p) => `<button data-m="pl" data-pl="${p.id}"><span class="m-ck">${p.ids.includes(id) ? '✓' : ''}</span>${esc(p.name)}</button>`),
       '<button data-m="newpl">New playlist…</button>', '<div class="m-sep"></div>',
       inPl ? '<button data-m="remove">Remove from this playlist</button>' : '', '<button data-m="reveal">Show in folder</button>',
@@ -1170,7 +1388,8 @@
     const id = menuEl.dataset.id;
     const m = b.dataset.m;
     closeMenu();
-    if (m === 'next' || m === 'queue') enqueue(id, m);
+    if (m === 'only') playOnly(id);
+    else if (m === 'next' || m === 'queue') enqueue(id, m);
     else if (m === 'reveal') api.reveal(id);
     else if (m === 'ly-retry') retryLyrics(id);
     else if (m === 'ly-fix') openFix(id);
@@ -1215,7 +1434,7 @@
     const el = $('#lyTools');
     if (!el) return;
     const ly = S.lyrics;
-    if (DISPLAY || !S.cur || !ly || S.tab !== 'lyrics') { el.hidden = true; el.innerHTML = ''; return; }
+    if (DISPLAY || !S.cur || S.cur.live || !ly || S.tab !== 'lyrics') { el.hidden = true; el.innerHTML = ''; return; }
     const b = (k, label) => `<button class="chip glass sm" data-ly="${k}">${label}</button>`;
     const out = [];
     if (ly.none) {
@@ -1447,6 +1666,7 @@
       <div class="toggle"><div>Songs without lyrics<small id="lyScanLabel">${lyScanLabel()}</small></div><div class="btn-pair"><button class="chip glass" id="setLyList">Review list</button><button class="chip glass" id="setLyScan">${S.lyScan?.running ? 'Stop' : 'Search all'}</button></div></div>
       <div class="set-h">Playback</div>
       <div class="toggle"><div>Crossfade<small id="xfLabel">${xfLabel()}</small></div><input type="range" id="setXf" min="0" max="12" step="1" value="${S.xfade}" style="--p:${(S.xfade / 12) * 100}%"></div>
+      <div class="toggle"><div>Keep going after a single song<small>When you pick “Play this song, then similar” from a song's menu, the app scans your library for the best-fitting next songs and builds its own list. Off: it simply stops after that song.</small></div><button class="switch ${S.smartNext ? 'on' : ''}" id="setSmart" aria-label="Toggle keep going after a single song"></button></div>
       <div class="toggle"><div>Autocue<small>Skips silent intros and outros so songs start and blend where the music does. Each song is analysed the first time it is about to play, then remembered. Albums that run track to track stay gapless.</small></div><button class="switch ${S.autocue ? 'on' : ''}" id="setCue" aria-label="Toggle autocue"></button></div>
       <div class="set-h">Second screen</div>
       <div class="toggle"><div>Open Now Playing on another monitor automatically<small>A fullscreen record and lyrics view on your other display whenever one is connected. Press Esc on it to close.</small></div><button class="switch ${S.settings.autoDisplay ? 'on' : ''}" id="setAuto" aria-label="Toggle automatic second screen"></button></div>
@@ -1465,6 +1685,7 @@
     if (e.target.closest('#setAdd')) return addFolder();
     if (e.target.closest('#setScan')) { closeSettings(); return rescan(); }
     if (e.target.closest('#setAuto')) { S.settings = await api.setSetting('autoDisplay', !S.settings.autoDisplay); renderSettings(); if (S.settings.autoDisplay) api.openDisplay(); return; }
+    if (e.target.closest('#setSmart')) { S.smartNext = !S.smartNext; store.set({ smartNext: S.smartNext }); renderSettings(); return; }
     if (e.target.closest('#setCue')) { S.autocue = !S.autocue; store.set({ autocue: S.autocue }); renderSettings(); return; }
     if (e.target.closest('#setEdge')) { await toggleEdge(); renderSettings(); return; }
     if (e.target.closest('#setLyList')) return openMissing();
@@ -1526,6 +1747,7 @@
   // ---------- second screen ----------
   function onMirror(m) {
     if (m.type === 'track') {
+      if (!m.track) { S.cur = null; S.lyrics = null; document.title = APP; setBackground(''); paintNow(false, true); return; } // live mode ended with nothing to go back to
       const first = !S.cur;
       S.cur = m.track; S.lyrics = m.lyrics; S.lyricIdx = -1;
       document.title = `${S.cur.title} · ${APP}`;
@@ -1589,6 +1811,7 @@
     setVolume(saved.volume ?? 0.8);
     S.xfade = Math.max(0, Math.min(12, saved.xfade ?? 6));
     S.autocue = saved.autocue !== false;
+    S.smartNext = saved.smartNext !== false;
     syncModes();
     const [pls, stats, analysis] = await Promise.all([api.dataGet('playlists'), api.dataGet('stats'), api.dataGet('analysis')]);
     S.playlists = Array.isArray(pls) ? pls : [];

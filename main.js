@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell, screen, powerSaveBlocker, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell, screen, powerSaveBlocker, session, webContents: electronWebContents } = require('electron');
 
 // keep audio and track-advance timers alive when the window is hidden or the PC is locked
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const { Readable } = require('stream');
 const { writeAtomicSync, writeAtomic, isArtKey } = require('./safe');
 const native = require('./native');
+const nowPlaying = require('./nowplaying');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true, bypassCSP: true } },
@@ -372,6 +373,32 @@ async function getLyrics(id, force = false) {
   return r.result;
 }
 
+// Live mode: a song that is playing somewhere else, known only by what its player reports. Same lookup and cache as a
+// library song, keyed on artist + title; a video's length often differs from the album cut, so a miss is retried
+// without the duration filter.
+async function getLiveLyrics(meta) {
+  const m = meta && typeof meta === 'object' ? meta : {};
+  const str = (v) => (typeof v === 'string' ? v.slice(0, 300).trim() : '');
+  const title = str(m.title), artist = str(m.artist);
+  if (!title) return { none: true };
+  if (!settings.onlineLyrics) return { none: true, reason: 'off' };
+  const dur = Number.isFinite(m.duration) && m.duration > 0 && m.duration < 86400 ? m.duration : 0;
+  const t = { id: 'live-' + sha(`${artist}|${title}`.toLowerCase()).slice(0, 16), title, artist, albumArtist: '', album: str(m.album), duration: dur };
+  let r = await onlineLyrics(t, false);
+  if (!r.error && !r.result && dur) {
+    try {
+      const result = await fetchLrclib({ ...t, duration: 0 });
+      if (result) {
+        await writeJson(cacheFile(t.id), { result });
+        r = { result };
+      }
+    } catch { /* keep the miss */ }
+  }
+  if (r.error) return { none: true, reason: r.error };
+  if (r.result?.instrumental) return { none: true, instrumental: true };
+  return r.result || { none: true };
+}
+
 // Library-wide search: every song with no lyrics source yet (or a past miss) gets looked up, a few at a time.
 let lyScan = null;
 async function scanLyrics(sender) {
@@ -499,7 +526,8 @@ function createWindow() {
     if (!win.isMaximized() && !win.isMinimized() && !win.isFullScreen()) settings.bounds = win.getBounds();
     try { writeAtomicSync(file('settings.json'), JSON.stringify(settings)); } catch { /* next launch keeps the previous settings */ }
   });
-  win.on('closed', () => { win = null; displayWin?.close(); });
+  win.on('closed', () => { win = null; nowPlaying.stop(); displayWin?.close(); });
+  win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) nowPlaying.stop(); }); // a reload drops live mode, so stop the bridge with it
   win.webContents.on('did-finish-load', () => {
     notifyDisplay();
     if (settings.autoDisplay) openDisplay();
@@ -586,8 +614,16 @@ function lockDown(wc) {
 
 app.whenReady().then(async () => {
   if (!gotLock) return;
-  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  // the one thing the player may ask for is system audio (live mode), and only from the main window
+  const mainWindowOnly = (wc) => !!win && wc === win.webContents;
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'display-capture' && mainWindowOnly(wc)));
+  session.defaultSession.setPermissionCheckHandler((wc, perm) => perm === 'display-capture' && mainWindowOnly(wc));
+  // live mode listens to whatever the PC plays: system loopback audio. getDisplayMedia insists on a video track, so it
+  // gets our own page as the picture and the renderer stops that track straight away.
+  session.defaultSession.setDisplayMediaRequestHandler((request, cb) => {
+    const ok = !!win && !!request.frame && electronWebContents.fromFrame(request.frame) === win.webContents;
+    cb(ok && request.audioRequested ? { video: request.frame, audio: 'loopback' } : null);
+  });
   app.setAppUserModelId('com.wavelength.player');
   mm = await import('music-metadata');
   dataDir = app.getPath('userData');
@@ -647,6 +683,14 @@ app.whenReady().then(async () => {
   ipcMain.on('playing:set', (_e, on) => setPlaying(!!on));
   screen.on('display-removed', () => { if (displayWin && !secondScreen()) closeDisplay(); else notifyDisplay(); });
   screen.on('display-added', () => { if (settings.autoDisplay) openDisplay(); else notifyDisplay(); });
+  ipcMain.handle('lyrics:live', (_e, meta) => getLiveLyrics(meta));
+  ipcMain.handle('live:start', (e) => {
+    const sender = e.sender;
+    const send = (s) => { if (!sender.isDestroyed()) sender.send('live:now', s); };
+    return nowPlaying.start(send, () => send({ error: true }));
+  });
+  ipcMain.on('live:stop', () => nowPlaying.stop());
+  ipcMain.on('live:cmd', (_e, cmd, arg) => nowPlaying.command(String(cmd), +arg));
   ipcMain.handle('lyrics:get', (_e, id) => getLyrics(id));
   ipcMain.handle('lyrics:retry', (_e, id) => getLyrics(id, true));
   ipcMain.handle('lyrics:search', async (_e, title, artist) => {
@@ -685,5 +729,5 @@ app.whenReady().then(async () => {
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
 
-app.on('before-quit', () => { for (const n of [...dataPending.keys()]) flushData(n); });
+app.on('before-quit', () => { nowPlaying.stop(); for (const n of [...dataPending.keys()]) flushData(n); });
 app.on('window-all-closed', () => app.quit());

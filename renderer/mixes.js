@@ -135,5 +135,38 @@ window.Mixes = (() => {
     return mixes;
   }
 
-  return { build };
+  // Next-best-fit list for a single song: walks outward from the seed, each step picking the closest unplayed song
+  // (genre, era, tempo, artist variety, plus your own taste), never three of one artist in a row.
+  function similar(seed, tracks, stats, exclude, n = 25) {
+    const st = (t) => stats[t.id] || {};
+    const artistOf = (t) => norm(t.albumArtist || t.artist) || '?';
+    const liked = new Map();
+    for (const t of tracks) { const v = (st(t).plays || 0) - (st(t).skips || 0) * 1.5; if (v) liked.set(artistOf(t), (liked.get(artistOf(t)) || 0) + v); }
+    const mx = Math.max(1, ...liked.values());
+    const dist = (a, b) => {
+      let d = norm(a.genre) && norm(a.genre) === norm(b.genre) ? 0 : 0.8;
+      d += a.year && b.year ? Math.min(Math.abs(a.year - b.year), 30) / 30 : 0.3;
+      if (a.bpm && b.bpm) d += Math.min(Math.abs(a.bpm - b.bpm), 60) / 60;
+      return d;
+    };
+    const rest = tracks.filter((t) => t.id !== seed.id && !exclude.has(t.id));
+    const out = [];
+    let last = seed, prev = null;
+    while (out.length < n && rest.length) {
+      let best = -1, bd = Infinity;
+      for (let i = 0; i < rest.length; i++) {
+        const c = rest[i];
+        let d = dist(last, c) + dist(seed, c) * 0.5 + Math.random() * 0.3;
+        d -= Math.max(0, (liked.get(artistOf(c)) || 0) / mx) * 0.4;
+        d += Math.min(3, (st(c).skips || 0)) * 0.15;
+        if (artistOf(c) === artistOf(last)) d += prev && artistOf(prev) === artistOf(last) ? 5 : 0.35;
+        if (d < bd) { bd = d; best = i; }
+      }
+      const pick = rest.splice(best, 1)[0];
+      out.push(pick); prev = last; last = pick;
+    }
+    return out;
+  }
+
+  return { build, similar };
 })();

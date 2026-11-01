@@ -28,6 +28,7 @@
     "files": [
       "main.js",
       "native.js",
+      "nowplaying.js",
       "preload.js",
       "mini-preload.js",
       "safe.js",
