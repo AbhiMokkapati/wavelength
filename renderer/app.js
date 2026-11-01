@@ -32,7 +32,8 @@
   const send = (msg) => { if (mirror.on && !DISPLAY) api.mirrorSend(msg); };
   // Live mode (see startLive): the app visualises whatever the PC is playing and the song's own player keeps the sound
   // and the clock, so position and length come from that player instead of the <audio> element.
-  const LIVE = { on: false, stream: null, src: null, an: null, np: null, at: 0, key: '', timer: 0, loud: 0, quiet: 0, prev: null };
+  const LIVE = { on: false, stream: null, src: null, an: null, np: null, at: 0, key: '', timer: 0, loud: 0, quiet: 0, prev: null, off: 0, changedAt: 0, untrusted: false, app: '' };
+  const lyOffset = () => (LIVE.on ? LIVE.off : 0); // the listener's own correction to the lyrics timing
   const livePos = () => {
     const n = LIVE.np;
     if (!n || n.none) return 0;
@@ -132,7 +133,7 @@
     S.viewList = list;
     if (!S.tracks.length) return emptyLibrary();
     return `<div class="page-h"><h1>Songs</h1><span class="count">${list.length.toLocaleString()} ${S.q ? 'matches' : 'tracks'}</span><span class="spacer"></span>
-      <select class="chip glass" id="sort"><option value="title">Title</option><option value="artist">Artist</option><option value="album">Album</option><option value="added">Recently added</option></select>
+      <select class="chip glass" id="sort"><option value="title">Sort: Title</option><option value="artist">Sort: Artist</option><option value="album">Sort: Album</option><option value="added">Sort: Recently added</option></select>
       <button class="chip glass accent" data-act="play-all">${icon('play')}Play</button>
       <button class="chip glass" data-act="shuffle-all">${icon('shuffle')}Shuffle</button></div>
       <div class="list">${list.map((t, i) => rowHtml(t, i)).join('')}</div>`;
@@ -230,6 +231,7 @@
 
   function nowView() {
     return `<div class="now"><section class="np-left">
+        <div class="live-bar glass pill" id="liveBar" hidden></div>
         <div class="stage" id="stage">
           <div class="sleeve" id="sleeve"><div id="sleeveArt"></div></div>
           <div class="glow" id="glow"></div>
@@ -594,7 +596,7 @@
     $('#playUse').setAttribute('href', S.playing ? '#i-pause' : '#i-play');
     api.setPlaying(S.playing); // main process blocks app suspension while a song plays
     // tell the second screen right away: the throttled time stream stops once playback does, so it would never hear about a pause
-    send({ type: 'state', playing: S.playing, t: clock() });
+    send({ type: 'state', playing: S.playing, t: clock() + lyOffset() });
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = LIVE.on ? 'none' : S.playing ? 'playing' : 'paused'; // live: the other player keeps the media keys
   }
 
@@ -704,11 +706,31 @@
       S.lyrics = ly || { none: true };
       paintLyrics();
       send({ type: 'lyrics', lyrics: S.lyrics });
+      watchLyrics(id);
     }).catch(() => {
       if (S.cur?.id !== id) return;
       S.lyrics = { none: true, reason: 'network' };
       paintLyrics();
+      watchLyrics(id);
     });
+  }
+
+  // LRCLIB is the only source with timing. When it was down and the panel shows untimed fallback text (or nothing),
+  // keep trying quietly so the lyrics turn into scrolling, highlighted ones as soon as it is back.
+  const degraded = (ly) => !!ly && (ly.reason === 'network' || (!ly.synced && !ly.none && ly.source === 'lyrics.ovh'));
+  let lyRetry = 0;
+  function watchLyrics(id, tries = 0) {
+    clearTimeout(lyRetry);
+    if (!degraded(S.lyrics) || tries >= 6 || S.cur?.id !== id) return;
+    lyRetry = setTimeout(async () => {
+      if (S.cur?.id !== id || !degraded(S.lyrics)) return;
+      const t = S.cur;
+      let r = null;
+      try { r = t.live ? await api.getLiveLyrics({ title: t.title, artist: t.artist, album: t.album, duration: t.duration }) : await api.retryLyrics(id); } catch { /* still offline */ }
+      if (S.cur?.id !== id) return;
+      if (r && !degraded(r)) setLyrics(id, r);
+      else watchLyrics(id, tries + 1);
+    }, 15000);
   }
 
   function setAccent(rgb) {
@@ -763,6 +785,7 @@
     setTab(S.tab);
     paintLyrics();
     paintQueue();
+    paintLiveBar();
     sizeViz();
   }
 
@@ -793,7 +816,7 @@
       S.lyricIdx = -1;
       updateLyrics(true);
     } else {
-      el.innerHTML = `<div class="ly plain">${ly.plain.split(/\r?\n/).map((l) => `<p>${esc(l) || '&nbsp;'}</p>`).join('')}</div><div class="ly-src">${esc(ly.source)}</div>`;
+      el.innerHTML = `<div class="ly plain">${ly.plain.split(/\r?\n/).map((l) => `<p>${esc(l) || '&nbsp;'}</p>`).join('')}</div><div class="ly-src">Not timed · ${esc(ly.source)}</div>`;
       el.scrollTop = 0;
     }
   }
@@ -806,11 +829,26 @@
     el.scrollTo({ top: p.offsetTop - el.clientHeight * 0.42 + p.offsetHeight / 2, behavior: instant ? 'auto' : 'smooth' });
   }
 
+  // Lyrics with no timing: follow the song's progress with a gentle scroll, so the part being sung is roughly on screen.
+  // Verses start after an intro and end before the outro, so the middle ~90% of the song maps onto the whole text.
+  let plainScrollAt = 0;
+  function followPlain() {
+    const el = $('#lyrics');
+    const dur = DISPLAY ? S.cur?.duration : durNow();
+    if (!el || el.hidden || !S.playing || !dur || performance.now() < userScrollUntil || performance.now() - plainScrollAt < 1500) return;
+    const f = Math.max(0, Math.min(1, (curTime() - dur * 0.05) / (dur * 0.88)));
+    const top = f * Math.max(0, el.scrollHeight - el.clientHeight);
+    if (Math.abs(top - el.scrollTop) < 30) return;
+    plainScrollAt = performance.now();
+    el.scrollTo({ top, behavior: 'smooth' });
+  }
+
   function updateLyrics(force) {
     const ly = S.lyrics;
+    if (ly && !ly.synced && !ly.none && !force) followPlain();
     if (!ly?.synced) return;
     const lines = ly.synced;
-    const cur = curTime() + 0.2;
+    const cur = curTime() + 0.2 + lyOffset();
     let lo = 0, hi = lines.length - 1, idx = -1;
     while (lo <= hi) { const m = (lo + hi) >> 1; if (lines[m].t <= cur) { idx = m; lo = m + 1; } else hi = m - 1; }
     if (idx === S.lyricIdx && !force) return;
@@ -985,7 +1023,7 @@
     const cur = curTime() || 0;
     if (mirror.on && !DISPLAY && performance.now() - (mirror.lastSend || 0) > 45) {
       mirror.lastSend = performance.now();
-      send({ type: 'time', t: clock(), playing: S.playing, bars: Array.from(bars, (b) => Math.round(b * 100) / 100) });
+      send({ type: 'time', t: clock() + lyOffset(), playing: S.playing, bars: Array.from(bars, (b) => Math.round(b * 100) / 100) });
     }
     const seek = $('#seek');
     if (!seeking && dur) {
@@ -1045,14 +1083,29 @@
       if (!LIVE.warned) { LIVE.warned = true; toast('Can’t read what’s playing, so there are no lyrics, only the visualizer'); }
       np = { none: true };
     }
-    LIVE.at = performance.now();
+    const now = performance.now();
+    LIVE.at = now;
     const key = np.none || !np.title ? 'none' : np.key;
+    const changed = key !== LIVE.key;
     if (key === LIVE.key && !np.art && LIVE.np?.art) np = { ...np, art: LIVE.np.art }; // the player sends the cover once per song
+    if (changed) {
+      // a song change seen while listening: the player's timeline may still describe the previous song for a while
+      LIVE.untrusted = key !== 'none' && LIVE.key !== '' && LIVE.key !== 'none';
+      LIVE.changedAt = now;
+      LIVE.off = 0;
+    }
+    if (LIVE.untrusted && !np.none) {
+      const since = (now - LIVE.changedAt) / 1000;
+      if (np.age <= since + 1.5) LIVE.untrusted = false; // refreshed around the change: believe it from now on
+      else np = { ...np, pos: since }; // otherwise assume the song just started and count from there
+    }
     LIVE.np = np;
-    if (key !== LIVE.key) {
+    LIVE.app = np.app || '';
+    if (changed) {
       LIVE.key = key;
       S.cur = liveTrack(np);
       onTrackChange();
+      paintLiveBar();
       if (key === 'none') setLivePlaying(LIVE.loud >= 2);
     } else if (!S.cur.unknown) {
       const t = S.cur;
@@ -1073,6 +1126,31 @@
     if (LIVE.key !== 'none') return;
     if (LIVE.loud >= 2) setLivePlaying(true);
     else if (LIVE.quiet >= 10) setLivePlaying(false);
+  }
+
+  // "LIVE · Spotify" strip above the record, so it is obvious the sound is coming from somewhere else, with a way out
+  function paintLiveBar() {
+    const el = $('#liveBar');
+    if (!el) return;
+    el.hidden = !LIVE.on;
+    if (!LIVE.on) return;
+    const from = S.cur?.unknown ? 'Listening to your PC’s sound' : `Listening to ${esc(LIVE.app || 'another app')}`;
+    el.innerHTML = `<span class="live-dot"></span><b>LIVE</b><span>${from}</span><button class="chip glass sm" data-act="live-stop">Stop</button>`;
+  }
+
+  // lyrics that sit a little early or late: click the line you are hearing, or nudge
+  function syncLiveTo(t) {
+    LIVE.off = Math.max(-90, Math.min(90, t + 0.2 - livePos()));
+    S.lyricIdx = -1;
+    updateLyrics(true);
+    paintLyTools();
+    toast('Lyrics synced to that line');
+  }
+  function nudgeLive(d) {
+    LIVE.off = d === 0 ? 0 : Math.max(-90, Math.min(90, Math.round((LIVE.off + d) * 10) / 10));
+    S.lyricIdx = -1;
+    updateLyrics(true);
+    paintLyTools();
   }
 
   async function startLive() {
@@ -1098,7 +1176,7 @@
     track.addEventListener('ended', stopLive);
     LIVE.prev = S.cur;
     LIVE.on = true;
-    LIVE.np = null; LIVE.warned = false; LIVE.loud = LIVE.quiet = 0;
+    LIVE.np = null; LIVE.warned = false; LIVE.loud = LIVE.quiet = 0; LIVE.off = 0; LIVE.untrusted = false; LIVE.app = '';
     LIVE.timer = setInterval(liveLevel, 300);
     document.body.classList.add('live');
     $('#bLive').classList.add('on');
@@ -1109,6 +1187,7 @@
     onTrackChange();
     setPlayingUi();
     go({ type: 'now' });
+    paintLiveBar();
   }
 
   function stopLive() {
@@ -1122,8 +1201,10 @@
     LIVE.stream = LIVE.src = LIVE.an = LIVE.np = null;
     window.__liveAnalyser = null;
     LIVE.key = '';
+    LIVE.off = 0;
     document.body.classList.remove('live');
     $('#bLive').classList.remove('on');
+    paintLiveBar();
     S.playing = false;
     const back = LIVE.prev;
     LIVE.prev = null;
@@ -1215,6 +1296,7 @@
       else if (a === 'remix') { S.mixBump++; S.mixes = null; render(); }
       else if (a === 'ly-scan') scanLyrics();
       else if (a === 'ly-stop') api.stopLyricsScan();
+      else if (a === 'live-stop') stopLive();
       return;
     }
     const row = el.closest('.row');
@@ -1249,7 +1331,12 @@
     const tab = el.closest('[data-tab]');
     if (tab) return setTab(tab.dataset.tab);
     const line = el.closest('.ly:not(.plain) p');
-    if (line && !DISPLAY) { seekTo(+line.dataset.t); userScrollUntil = 0; if (audio.paused) start(); }
+    if (line && !DISPLAY) {
+      userScrollUntil = 0;
+      if (LIVE.on) return syncLiveTo(+line.dataset.t); // not our song to seek: tell the lyrics where we are instead
+      seekTo(+line.dataset.t);
+      if (audio.paused) start();
+    }
   });
   main.addEventListener('contextmenu', (e) => {
     const row = e.target.closest('.row');
@@ -1434,8 +1521,15 @@
     const el = $('#lyTools');
     if (!el) return;
     const ly = S.lyrics;
-    if (DISPLAY || !S.cur || S.cur.live || !ly || S.tab !== 'lyrics') { el.hidden = true; el.innerHTML = ''; return; }
+    if (DISPLAY || !S.cur || !ly || S.tab !== 'lyrics') { el.hidden = true; el.innerHTML = ''; return; }
     const b = (k, label) => `<button class="chip glass sm" data-ly="${k}">${label}</button>`;
+    if (S.cur.live) { // someone else's song: no editing, just a way to line the words up with what is heard
+      if (!ly.synced) { el.hidden = true; el.innerHTML = ''; return; }
+      const off = LIVE.off ? ` ${LIVE.off > 0 ? '+' : '−'}${Math.abs(LIVE.off).toFixed(1)}s` : '';
+      el.innerHTML = `<span class="ly-hint">Words off? Click the line you hear.</span>${b('nudge-', '−0.5s')}${b('nudge+', '+0.5s')}${LIVE.off ? b('nudge0', `Reset${off}`) : ''}`;
+      el.hidden = false;
+      return;
+    }
     const out = [];
     if (ly.none) {
       if (ly.reason === 'off') out.push(b('enable', 'Turn on online lookup'));
@@ -1453,6 +1547,9 @@
     const b = e.target.closest('[data-ly]');
     if (!b || !S.cur) return;
     const id = S.cur.id, k = b.dataset.ly;
+    if (k === 'nudge-') return nudgeLive(-0.5);
+    if (k === 'nudge+') return nudgeLive(0.5);
+    if (k === 'nudge0') return nudgeLive(0);
     if (k === 'retry') retryLyrics(id);
     else if (k === 'fix') openFix(id);
     else if (k === 'edit') openLyEditor(id);

@@ -58,3 +58,47 @@ test('Mixes: skips and plays do not produce NaN taste or crash', () => {
   const tracks = lib(60), stats = { id1: { plays: 5, last: 1 }, id2: { skips: 9 } };
   assert.doesNotThrow(() => M.build(tracks, stats, Date.UTC(2026, 0, 5)));
 });
+
+test('now-playing bridge: only whitelisted, bounded fields reach the renderer', () => {
+  const { clean } = require('../nowplaying');
+  assert.deepEqual(clean({ none: true }), { none: true });
+  assert.deepEqual(clean({ error: 'boom' }), { error: true });
+  assert.equal(clean('nope'), null);
+  const ok = clean({ key: 'k', app: 'Chrome', title: 'T', artist: 'A', album: 'B', playing: 1, pos: 12.5, dur: 200, age: 3, extra: 'dropped', art: 'data:image/png;base64,AAAA' });
+  assert.equal(ok.extra, undefined);
+  assert.equal(ok.playing, true);
+  assert.equal(ok.art, 'data:image/png;base64,AAAA');
+  // art that is not a plain base64 image, a hostile string, and absurd numbers are all dropped or zeroed
+  assert.equal(clean({ title: 'x', art: 'https://evil.example/x.png' }).art, undefined);
+  assert.equal(clean({ title: 'x', art: 'data:text/html;base64,AAAA' }).art, undefined);
+  const odd = clean({ title: 'x'.repeat(5000), pos: -4, dur: 1e12, age: -1 });
+  assert.equal(odd.title.length, 300);
+  assert.equal(odd.pos, 0);
+  assert.equal(odd.dur, 0);
+  assert.equal(odd.age, 0);
+});
+
+test('now-playing bridge: player ids become names a person would recognise', () => {
+  const { clean } = require('../nowplaying');
+  const name = (app) => clean({ title: 't', app }).app;
+  assert.equal(name('SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify'), 'Spotify');
+  assert.equal(name('Spotify.exe'), 'Spotify');
+  assert.equal(name('Chrome'), 'Chrome');
+  assert.equal(name('MSEdge'), 'Edge');
+  assert.equal(name('SomePlayer.exe'), 'SomePlayer');
+});
+
+test('now-playing bridge: commands are limited to a fixed set', () => {
+  const cp = require('child_process');
+  const real = cp.spawn;
+  const calls = [];
+  cp.spawn = (...a) => { calls.push(a); return { on() {}, kill() {} }; };
+  try {
+    delete require.cache[require.resolve('../nowplaying')];
+    const np = require('../nowplaying');
+    np.command('format-disk', 0);
+    np.command('toggle', 0);
+    if (process.platform === 'win32') assert.equal(calls.length, 1);
+    else assert.equal(calls.length, 0);
+  } finally { cp.spawn = real; delete require.cache[require.resolve('../nowplaying')]; }
+});

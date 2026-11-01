@@ -593,8 +593,20 @@ function flushData(name) {
 
 async function saveSettings() { await writeJson('settings.json', settings); }
 
+// `npm run shortcut`: when run from source, pinning the window to the taskbar pins electron.exe, which opens Electron's
+// default page. A shortcut that launches this folder, with the app's name, icon and taskbar identity, pins properly.
+const makeShortcut = process.argv.includes('--make-shortcut');
+function writeDevShortcut() {
+  const lnk = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Wavelength (dev).lnk');
+  const ok = process.platform === 'win32' && shell.writeShortcutLink(lnk, 'create', {
+    target: process.execPath, args: `"${app.getAppPath()}"`, cwd: app.getAppPath(), description: APP_NAME,
+    icon: path.join(__dirname, 'build', 'icon.ico'), iconIndex: 0, appUserModelId: 'com.wavelength.player',
+  });
+  console.log(ok ? `Created ${lnk}\nFind "Wavelength (dev)" in the Start menu, right-click it and choose Pin to taskbar.` : 'Could not create the shortcut.');
+}
+
 // two instances would share one data folder (library.json, settings.json) and fight over the Chromium profile lock
-const gotLock = process.env.AV_DATA ? true : app.requestSingleInstanceLock(); // AV_DATA = throwaway test profile: may run beside the real app
+const gotLock = makeShortcut || process.env.AV_DATA ? true : app.requestSingleInstanceLock(); // AV_DATA = throwaway test profile: may run beside the real app
 if (!gotLock) app.quit();
 app.on('second-instance', () => {
   if (!win) return;
@@ -614,6 +626,7 @@ function lockDown(wc) {
 
 app.whenReady().then(async () => {
   if (!gotLock) return;
+  if (makeShortcut) { writeDevShortcut(); app.quit(); return; }
   // the one thing the player may ask for is system audio (live mode), and only from the main window
   const mainWindowOnly = (wc) => !!win && wc === win.webContents;
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'display-capture' && mainWindowOnly(wc)));

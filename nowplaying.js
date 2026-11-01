@@ -48,7 +48,10 @@ while ($true) {
       if ($dur -lt 0) { $dur = 0 }
       if ($dur -gt 0 -and $pos -gt $dur) { $pos = $dur }
       if ($pos -lt 0) { $pos = 0 }
-      $o = @{ key = "$($s.SourceAppUserModelId)|$($p.Title)|$($p.Artist)|$($p.AlbumTitle)"; title = "$($p.Title)"; artist = "$($p.Artist)"; album = "$($p.AlbumTitle)"; playing = ($st -eq 4); pos = [math]::Round($pos, 1); dur = [math]::Round($dur, 1) }
+      # age: how long ago the player last refreshed its timeline. Some players (Chrome) only do it on play / pause / seek,
+      # so right after a song change the position can still belong to the previous song.
+      $age = ([DateTimeOffset]::UtcNow - $tl.LastUpdatedTime).TotalSeconds
+      $o = @{ key = "$($s.SourceAppUserModelId)|$($p.Title)|$($p.Artist)|$($p.AlbumTitle)"; app = "$($s.SourceAppUserModelId)"; title = "$($p.Title)"; artist = "$($p.Artist)"; album = "$($p.AlbumTitle)"; playing = ($st -eq 4); pos = [math]::Round($pos, 1); dur = [math]::Round($dur, 1); age = [math]::Round($age, 1) }
       if ($o.key -ne $artKey) { $artKey = $o.key; $artTries = 0 }
       if ($artTries -lt 6 -and $null -ne $p.Thumbnail) {
         $artTries++
@@ -97,6 +100,15 @@ const ps = (script, env, opts) => spawn(
 
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 
+// "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "chrome.exe", "MSEdge"... -> a name a person would recognise
+function appName(id) {
+  const s = text(id, 200);
+  const known = [[/spotify/i, 'Spotify'], [/chrome/i, 'Chrome'], [/msedge|edge/i, 'Edge'], [/firefox/i, 'Firefox'], [/brave/i, 'Brave'], [/opera/i, 'Opera'], [/vlc/i, 'VLC'], [/itunes|apple/i, 'Apple Music'], [/zune|media\.?player|groove/i, 'Media Player']];
+  for (const [re, name] of known) if (re.test(s)) return name;
+  const last = s.split('!').pop().split('_')[0].replace(/\.exe$/i, '');
+  return last.slice(0, 40);
+}
+
 // whitelist and bound everything that came out of the player before it reaches the renderer
 function clean(o) {
   if (!o || typeof o !== 'object') return null;
@@ -104,8 +116,8 @@ function clean(o) {
   if (o.none) return { none: true };
   const num = (v) => (Number.isFinite(v) && v >= 0 && v < 86400 ? v : 0);
   const out = {
-    key: text(o.key, 600), title: text(o.title, 300), artist: text(o.artist, 300), album: text(o.album, 300),
-    playing: !!o.playing, pos: num(o.pos), dur: num(o.dur),
+    key: text(o.key, 600), app: appName(o.app), title: text(o.title, 300), artist: text(o.artist, 300), album: text(o.album, 300),
+    playing: !!o.playing, pos: num(o.pos), dur: num(o.dur), age: Number.isFinite(o.age) ? Math.max(0, o.age) : 0,
   };
   if (typeof o.art === 'string' && o.art.length < MAX_ART && /^data:image\/(png|jpeg|webp|gif|bmp);base64,[A-Za-z0-9+/=]+$/.test(o.art)) out.art = o.art;
   return out;

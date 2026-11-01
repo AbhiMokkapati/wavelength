@@ -1,11 +1,12 @@
 {
   "name": "wavelength",
   "productName": "Wavelength",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "A local-library music player with a spinning record, synced lyrics and liquid glass UI",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "shortcut": "electron . --make-shortcut",
     "test": "node --test test/audit.test.js",
     "dist": "electron-builder --win nsis",
     "pack": "electron-builder --win --dir"
