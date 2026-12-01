@@ -2,6 +2,10 @@
 
 A Windows music player for the music files already on your PC. It shows your library as a spinning record with synced lyrics, an audio-reactive visualizer and a liquid-glass interface.
 
+![Now Playing: a spinning record with synced lyrics](docs/now-playing.jpg)
+
+![Albums view](docs/albums.jpg)
+
 ## Features
 
 - **Local library**: scans your Music folder (or any folders you add) for MP3, FLAC, M4A, AAC, OGG, OPUS, WAV and WMA files, and groups them by album and artist.
@@ -25,7 +29,7 @@ A Windows music player for the music files already on your PC. It shows your lib
 
 Windows 10 or 11 only.
 
-1. Download `Wavelength Setup x.y.z.exe` from the latest release.
+1. Download `Wavelength Setup x.y.z.exe` from the [latest release](https://github.com/AbhiMokkapati/wavelength/releases/latest).
 2. Run it. The installer isn't code-signed, so Windows SmartScreen may say "Windows protected your PC". Click **More info**, then **Run anyway**.
 
 Your library cache, playlists and settings are stored in `%APPDATA%\Wavelength`. Your music files are never modified.
