@@ -15,7 +15,7 @@
 
   const S = {
     tracks: [], byId: new Map(), albums: [], artists: [],
-    settings: { folders: [], onlineLyrics: true },
+    settings: { folders: [], onlineLyrics: true }, screens: 1,
     view: { type: 'songs' }, q: '', sort: 'title',
     orig: [], queue: [], qi: -1, cur: null,
     shuffle: false, repeat: 'off', playing: false,
@@ -113,13 +113,13 @@
   }
 
   function rowHtml(t, i, showThumb = true, num = null) {
-    return `<div class="row${showThumb ? '' : ' no-thumb'}${S.cur?.id === t.id ? ' playing' : ''}" data-id="${t.id}" data-i="${i}">
+    return `<div class="row${showThumb ? '' : ' no-thumb'}${S.cur?.id === t.id ? ' playing' : ''}" data-id="${t.id}" data-i="${i}" tabindex="0">
       <div class="idx"><span class="idx-n">${num ?? i + 1}</span><span class="eq"><i></i><i></i><i></i></span></div>
       ${showThumb ? `<div class="thumb">${thumb(t.artKey)}</div>` : ''}
       <div class="t"><b>${esc(t.title)}</b><span>${esc(t.artist || 'Unknown Artist')}</span></div>
       <span class="alb">${esc(t.album)}</span>
       <span class="dur">${fmt(t.duration)}</span>
-      <button class="more" data-act="menu" title="More" aria-label="More">${icon('more')}</button></div>`;
+      <button class="more" data-act="menu" title="More (or right-click)" aria-label="More options for ${esc(t.title)}" aria-haspopup="menu">${icon('more')}</button></div>`;
   }
 
   function emptyLibrary() {
@@ -136,11 +136,12 @@
       <select class="chip glass" id="sort"><option value="title">Sort: Title</option><option value="artist">Sort: Artist</option><option value="album">Sort: Album</option><option value="added">Sort: Recently added</option></select>
       <button class="chip glass accent" data-act="play-all">${icon('play')}Play</button>
       <button class="chip glass" data-act="shuffle-all">${icon('shuffle')}Shuffle</button></div>
+      ${store.get().hintSeen ? '' : `<div class="hint-bar glass"><span>Click a song to play it. Right-click or use ⋯ for more options. Press ? for keyboard shortcuts.</span><button class="chip glass sm" data-act="hint-dismiss">Got it</button></div>`}
       <div class="list">${list.map((t, i) => rowHtml(t, i)).join('')}</div>`;
   }
 
   function albumCard(a) {
-    return `<div class="card" data-album="${a.id}"><div class="cover">${thumb(a.artKey)}<div class="play" data-act="play-album" data-album="${a.id}">${icon('play')}</div></div>
+    return `<div class="card" data-album="${a.id}" tabindex="0" role="link" aria-label="${esc(a.name)}"><div class="cover">${thumb(a.artKey)}<div class="play" data-act="play-album" data-album="${a.id}">${icon('play')}</div></div>
       <div class="nm">${esc(a.name)}</div><div class="sb">${esc(a.artist || 'Unknown Artist')}${a.year ? ' · ' + a.year : ''}</div></div>`;
   }
 
@@ -156,13 +157,13 @@
     const list = S.artists.filter((a) => !q || a.name.toLowerCase().includes(q));
     if (!S.tracks.length) return emptyLibrary();
     return `<div class="page-h"><h1>Artists</h1><span class="count">${list.length.toLocaleString()}</span></div><div class="grid">${list.map((a) =>
-      `<div class="card round" data-artist="${a.id}"><div class="cover">${thumb(a.artKey)}</div><div class="nm">${esc(a.name)}</div><div class="sb">${a.tracks.length} songs</div></div>`).join('')}</div>`;
+      `<div class="card round" data-artist="${a.id}" tabindex="0" role="link" aria-label="${esc(a.name)}"><div class="cover">${thumb(a.artKey)}</div><div class="nm">${esc(a.name)}</div><div class="sb">${a.tracks.length} songs</div></div>`).join('')}</div>`;
   }
 
   function albumView(a) {
     S.viewList = a.tracks;
     const total = a.tracks.reduce((n, t) => n + t.duration, 0);
-    return `<a class="back" data-view="albums">‹ Albums</a>
+    return `<a class="back" data-view="albums" tabindex="0" role="link">‹ Albums</a>
       <div class="detail-h"><div class="cover">${thumb(a.artKey)}</div><div><h1>${esc(a.name)}</h1>
       <div class="meta">${esc(a.artist)}${a.year ? ' · ' + a.year : ''} · ${a.tracks.length} songs · ${Math.round(total / 60)} min</div>
       <div class="btns"><button class="chip glass accent" data-act="play-all">${icon('play')}Play</button><button class="chip glass" data-act="shuffle-all">${icon('shuffle')}Shuffle</button></div></div></div>
@@ -172,7 +173,7 @@
   function artistView(r) {
     const albums = S.albums.filter((a) => a.tracks.some((t) => (t.albumArtist || t.artist || 'Unknown Artist').toLowerCase() === r.name.toLowerCase()));
     S.viewList = r.tracks.slice().sort(sorters.album);
-    return `<a class="back" data-view="artists">‹ Artists</a>
+    return `<a class="back" data-view="artists" tabindex="0" role="link">‹ Artists</a>
       <div class="detail-h round"><div class="cover">${thumb(r.artKey)}</div><div><h1>${esc(r.name)}</h1>
       <div class="meta">${r.tracks.length} songs · ${albums.length} albums</div>
       <div class="btns"><button class="chip glass accent" data-act="play-all">${icon('play')}Play</button><button class="chip glass" data-act="shuffle-all">${icon('shuffle')}Shuffle</button></div></div></div>
@@ -194,14 +195,14 @@
     const head = `<div class="page-h"><h1>For You</h1><span class="count">Mixes made from your own library</span><span class="spacer"></span>
       <button class="chip glass" data-act="remix">${icon('spark')}Refresh</button></div>`;
     if (!S.mixes.length) return head + `<div class="empty glass"><h2>Not enough music yet</h2><p>Add a few more songs and your mixes will show up here.</p></div>`;
-    return head + `<div class="grid">${S.mixes.map((m, i) => `<div class="card" data-mix="${i}"><div class="cover">${mosaic(m.artKeys)}<div class="play" data-act="play-mix" data-mix="${i}">${icon('play')}</div></div>
+    return head + `<div class="grid">${S.mixes.map((m, i) => `<div class="card" data-mix="${i}" tabindex="0" role="link" aria-label="${esc(m.title)}"><div class="cover">${mosaic(m.artKeys)}<div class="play" data-act="play-mix" data-mix="${i}">${icon('play')}</div></div>
       <div class="nm">${esc(m.title)}</div><div class="sb">${esc(m.sub)}</div></div>`).join('')}</div>`;
   }
 
   function mixView(m) {
     S.viewList = m.tracks;
     const total = m.tracks.reduce((n, t) => n + t.duration, 0);
-    return `<a class="back" data-view="foryou">‹ For You</a>
+    return `<a class="back" data-view="foryou" tabindex="0" role="link">‹ For You</a>
       <div class="detail-h"><div class="cover">${mosaic(m.artKeys)}</div><div><h1>${esc(m.title)}</h1>
       <div class="meta">${esc(m.sub)} · ${m.tracks.length} songs · ${Math.round(total / 60)} min</div>
       <div class="btns"><button class="chip glass accent" data-act="play-all">${icon('play')}Play</button><button class="chip glass" data-act="shuffle-all">${icon('shuffle')}Shuffle</button>
@@ -210,7 +211,7 @@
   }
 
   function playlistsView() {
-    const cards = S.playlists.map((p) => `<div class="card" data-playlist="${p.id}"><div class="cover">${mosaic(plKeys(p))}<div class="play" data-act="play-playlist" data-playlist="${p.id}">${icon('play')}</div></div>
+    const cards = S.playlists.map((p) => `<div class="card" data-playlist="${p.id}" tabindex="0" role="link" aria-label="${esc(p.name)}"><div class="cover">${mosaic(plKeys(p))}<div class="play" data-act="play-playlist" data-playlist="${p.id}">${icon('play')}</div></div>
       <div class="nm">${esc(p.name)}</div><div class="sb">${plTracks(p).length} songs</div></div>`).join('');
     return `<div class="page-h"><h1>Playlists</h1><span class="count">${S.playlists.length}</span><span class="spacer"></span>
       <button class="chip glass accent" data-act="new-playlist">${icon('plus')}New playlist</button></div>
@@ -221,7 +222,7 @@
     const list = plTracks(p);
     S.viewList = list;
     const total = list.reduce((n, t) => n + t.duration, 0);
-    return `<a class="back" data-view="playlists">‹ Playlists</a>
+    return `<a class="back" data-view="playlists" tabindex="0" role="link">‹ Playlists</a>
       <div class="detail-h"><div class="cover">${mosaic(plKeys(p))}</div><div><h1>${esc(p.name)}</h1>
       <div class="meta">${list.length} songs · ${Math.round(total / 60)} min</div>
       <div class="btns"><button class="chip glass accent" data-act="play-all">${icon('play')}Play</button><button class="chip glass" data-act="shuffle-all">${icon('shuffle')}Shuffle</button>
@@ -264,15 +265,18 @@
     const sort = $('#sort');
     if (sort) sort.value = S.sort;
     const base = { album: 'albums', artist: 'artists', mix: 'foryou', playlist: 'playlists', nolyrics: 'songs' }[v.type] || v.type;
-    $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === base));
+    $$('#nav button').forEach((b) => { const on = b.dataset.view === base; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    $('#bViz').hidden = v.type !== 'now';
     // opening Now Playing slides the record out of its sleeve onto the platter
     if (v.type === 'now') { vizSetup(); paintNow(!!S.cur, true); } else if (v.keepScroll) main.scrollTop = scroll;
   }
 
   function go(view) {
+    const inMain = main.contains(document.activeElement);
     S.view = view;
     main.scrollTop = 0;
     render();
+    if (inMain) main.focus({ preventScroll: true }); // the clicked element was replaced: keep keyboard focus in the page
   }
 
   // ---------- playback ----------
@@ -602,9 +606,11 @@
 
   function syncModes() {
     $('#bShuffle').classList.toggle('on', S.shuffle);
+    $('#bShuffle').setAttribute('aria-pressed', S.shuffle);
     const r = $('#bRepeat');
     r.classList.toggle('on', S.repeat !== 'off');
     r.classList.toggle('one', S.repeat === 'one');
+    if (!LIVE.on) { const l = 'Repeat: ' + { off: 'off', all: 'all songs', one: 'this song' }[S.repeat]; r.title = l; r.setAttribute('aria-label', l); }
     store.set({ shuffle: S.shuffle, repeat: S.repeat });
   }
 
@@ -677,7 +683,7 @@
     S.accent = null;
     extractColor(artUrl(t)).then((c) => {
       if (S.cur?.id !== id) return;
-      setAccent(c || [143, 124, 255]);
+      setAccent(c || [255, 154, 92]);
       send({ type: 'accent', accent: S.accent });
     });
 
@@ -812,7 +818,7 @@
       return;
     }
     if (ly.synced) {
-      el.innerHTML = `<div class="ly">${ly.synced.map((l, i) => `<p data-i="${i}" data-t="${l.t}" class="${l.text ? '' : 'gap'}">${l.text ? esc(l.text) : '···'}</p>`).join('')}</div><div class="ly-src">${esc(ly.source)}</div>`;
+      el.innerHTML = `<div class="ly">${ly.synced.map((l, i) => `<p data-i="${i}" data-t="${l.t}" tabindex="0" class="${l.text ? '' : 'gap'}">${l.text ? esc(l.text) : '···'}</p>`).join('')}</div><div class="ly-src">${esc(ly.source)}</div>`;
       S.lyricIdx = -1;
       updateLyrics(true);
     } else {
@@ -868,7 +874,7 @@
     if (LIVE.on) { el.innerHTML = '<div class="ly-msg"><b>Live audio</b>What plays next is up to the player.</div>'; return; }
     const upcoming = S.queue.slice(S.qi + 1, S.qi + 201).map((id) => S.byId.get(id)).filter(Boolean);
     el.innerHTML = upcoming.length
-      ? `<div class="qlist list">${upcoming.map((t, i) => rowHtml(t, S.qi + 1 + i, true, i + 1).replace('class="row', 'data-q="1" class="row')).join('')}</div>`
+      ? `<div class="q-head"><button class="chip glass sm" data-act="q-clear">Clear queue</button></div><div class="qlist list">${upcoming.map((t, i) => rowHtml(t, S.qi + 1 + i, true, i + 1).replace('class="row', 'data-q="1" class="row')).join('')}</div>`
       : '<div class="ly-msg"><b>Queue is empty</b>Songs you play next will show up here.</div>';
   }
 
@@ -916,7 +922,7 @@
     const maxLen = rec.clientWidth * 0.2 * dpr;
     vctx.lineCap = 'round';
     vctx.lineWidth = Math.max(3, rec.clientWidth * 0.011) * dpr;
-    const rgb = getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim() || '143,124,255';
+    const rgb = getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim() || '255,154,92';
     for (let i = 0; i < N; i++) {
       const a = (i / N) * Math.PI * 2 - Math.PI / 2;
       const len = 3 * dpr + bars[i] * maxLen;
@@ -971,7 +977,7 @@
     }
     edge.flash *= 0.9; edge.wv *= 0.985;
     edge.wave = (edge.wave + edge.wv / 60 + 1) % 1;
-    const accent = (getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim() || '143,124,255').split(',').map(Number);
+    const accent = (getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim() || '255,154,92').split(',').map(Number);
     g.globalCompositeOperation = 'source-over';
     g.clearRect(0, 0, W, H);
     g.globalCompositeOperation = 'lighter';
@@ -1010,13 +1016,9 @@
   function pushEdge() { send({ type: 'edge', on: !!S.settings.edgeLights, color: S.settings.edgeColor }); }
   async function toggleEdge() {
     S.settings = await api.setSetting('edgeLights', !S.settings.edgeLights);
-    $('#bEdge').classList.toggle('on', !!S.settings.edgeLights);
     pushEdge();
-  }
-  $('#bEdge').addEventListener('click', async () => {
-    await toggleEdge();
     if (S.settings.edgeLights && !mirror.on) toast('Edge lights appear on your second screen');
-  });
+  }
 
   function tick() {
     const dur = LIVE.on ? durNow() : audio.duration || S.cur?.duration || 0;
@@ -1070,7 +1072,7 @@
     setBackground(url);
     extractColor(url).then((c) => {
       if (S.cur?.id !== id) return;
-      setAccent(c || [143, 124, 255]);
+      setAccent(c || [255, 154, 92]);
       send({ type: 'accent', accent: S.accent });
     });
     if (S.view.type === 'now') paintDisc();
@@ -1180,6 +1182,8 @@
     LIVE.timer = setInterval(liveLevel, 300);
     document.body.classList.add('live');
     $('#bLive').classList.add('on');
+    $('#bLive').setAttribute('aria-pressed', 'true');
+    paintLiveLocks(true);
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
     S.playing = false;
     LIVE.key = 'none';
@@ -1204,6 +1208,8 @@
     LIVE.off = 0;
     document.body.classList.remove('live');
     $('#bLive').classList.remove('on');
+    $('#bLive').setAttribute('aria-pressed', 'false');
+    paintLiveLocks(false);
     paintLiveBar();
     S.playing = false;
     const back = LIVE.prev;
@@ -1228,6 +1234,15 @@
     kick();
   }
 
+  const LIVE_MSG = 'The other app controls this while Live is on';
+  function paintLiveLocks(on) {
+    for (const [id, label] of [['bShuffle', 'Shuffle'], ['bRepeat', 'Repeat'], ['bMute', 'Mute (M)'], ['vol', 'Volume']]) {
+      const b = $('#' + id);
+      b.title = on ? LIVE_MSG : label;
+      b.setAttribute('aria-disabled', on);
+    }
+    if (!on) syncModes();
+  }
   $('#bLive').addEventListener('click', () => { if (LIVE.on) stopLive(); else startLive(); });
   if (!DISPLAY) api.onLiveNow(onLiveNow);
 
@@ -1251,20 +1266,21 @@
     $('#volUse').setAttribute('href', audio.volume === 0 ? '#i-mute' : '#i-volume');
     store.set({ volume: audio.volume });
   }
-  vol.addEventListener('input', () => setVolume(+vol.value));
+  vol.addEventListener('input', () => { if (LIVE.on) { vol.value = audio.volume; return toast(LIVE_MSG); } setVolume(+vol.value); });
   let lastVol = 0.8;
-  $('#bMute').addEventListener('click', () => { if (audio.volume > 0) { lastVol = audio.volume; setVolume(0); } else setVolume(lastVol || 0.8); });
+  $('#bMute').addEventListener('click', () => { if (LIVE.on) return toast(LIVE_MSG); if (audio.volume > 0) { lastVol = audio.volume; setVolume(0); } else setVolume(lastVol || 0.8); });
 
   $('#bPlay').addEventListener('click', () => { if (!S.cur) playList(S.tracks.slice().sort(sorters.title), null, { shuffle: true }); else toggle(); });
   $('#bNext').addEventListener('click', () => next(false));
   $('#bPrev').addEventListener('click', prev);
   $('#bShuffle').addEventListener('click', () => {
+    if (LIVE.on) return toast(LIVE_MSG);
     S.shuffle = !S.shuffle;
     if (S.queue.length) buildQueue(S.cur?.id);
     syncModes(); paintQueue();
   });
-  $('#bRepeat').addEventListener('click', () => { S.repeat = { off: 'all', all: 'one', one: 'off' }[S.repeat]; syncModes(); });
-  $('#bViz').addEventListener('click', () => { S.vizOn = !S.vizOn; $('#bViz').classList.toggle('on', S.vizOn); store.set({ vizOn: S.vizOn }); kick(); });
+  $('#bRepeat').addEventListener('click', () => { if (LIVE.on) return toast(LIVE_MSG); S.repeat = { off: 'all', all: 'one', one: 'off' }[S.repeat]; syncModes(); });
+  $('#bViz').addEventListener('click', () => { S.vizOn = !S.vizOn; $('#bViz').classList.toggle('on', S.vizOn); $('#bViz').setAttribute('aria-pressed', S.vizOn); store.set({ vizOn: S.vizOn }); kick(); });
 
   if ('mediaSession' in navigator) {
     const ms = navigator.mediaSession;
@@ -1288,7 +1304,7 @@
       else if (a === 'play-album') playList(S.albums[+act.dataset.album].tracks, null, { shuffle: false });
       else if (a === 'play-mix') playList(S.mixes[+act.dataset.mix].tracks, null, { shuffle: false });
       else if (a === 'play-playlist') playList(plTracks(S.playlists.find((x) => x.id === act.dataset.playlist)), null, { shuffle: false });
-      else if (a === 'menu') { const r = act.getBoundingClientRect(); openMenu(act.closest('.row').dataset.id, r.left, r.bottom); }
+      else if (a === 'menu') { const r = act.getBoundingClientRect(), row = act.closest('.row'); openMenu(row.dataset.id, r.left, r.bottom, row.hasAttribute('data-q') ? +row.dataset.i : null, act); }
       else if (a === 'new-playlist') newPlaylist();
       else if (a === 'rename-playlist') renamePlaylist();
       else if (a === 'delete-playlist') deletePlaylist();
@@ -1297,6 +1313,8 @@
       else if (a === 'ly-scan') scanLyrics();
       else if (a === 'ly-stop') api.stopLyricsScan();
       else if (a === 'live-stop') stopLive();
+      else if (a === 'q-clear') queueClear();
+      else if (a === 'hint-dismiss') { store.set({ hintSeen: true }); render(); }
       return;
     }
     const row = el.closest('.row');
@@ -1342,7 +1360,7 @@
     const row = e.target.closest('.row');
     if (!row) return;
     e.preventDefault();
-    openMenu(row.dataset.id, e.clientX, e.clientY);
+    openMenu(row.dataset.id, e.clientX, e.clientY, row.hasAttribute('data-q') ? +row.dataset.i : null, row);
   });
   main.addEventListener('change', (e) => { if (e.target.id === 'sort') { S.sort = e.target.value; store.set({ sort: S.sort }); render(); } });
   main.addEventListener('wheel', (e) => { if (e.target.closest('#lyrics')) userScrollUntil = performance.now() + 3500; }, { passive: true });
@@ -1361,14 +1379,30 @@
       if (['now', 'album', 'artist', 'foryou', 'mix', 'playlists', 'playlist', 'nolyrics'].includes(S.view.type)) S.view = { type: 'songs' };
       render();
     }, 90);
+    $('#searchClear').hidden = !e.target.value;
+  });
+  $('#searchClear').addEventListener('click', () => {
+    const s = $('#search');
+    s.value = '';
+    s.dispatchEvent(new Event('input', { bubbles: true }));
+    s.focus();
   });
 
   document.addEventListener('keydown', (e) => {
     if (DISPLAY) { if (e.key === 'Escape') api.closeDisplay(); return; }
     if (!$('#lySync').hidden) return syncKey(e);
-    const typing = e.target.matches('input[type=text], textarea');
+    const tg = e.target;
+    const typing = tg.matches('input[type=text], textarea');
+    const modalOpen = $$('.modal:not([hidden])').pop();
+    if (e.key === 'Tab' && modalOpen) { // keep Tab inside the open dialog
+      const f = $$('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), textarea, select, [tabindex="0"]', modalOpen).filter((x) => x.offsetParent !== null);
+      const i = f.indexOf(document.activeElement);
+      if (f.length && (i < 0 || (e.shiftKey && i === 0) || (!e.shiftKey && i === f.length - 1))) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+      return;
+    }
     if (e.key === 'Escape') {
-      if (!$('#lyFix').hidden) $('#lyFixClose').click();
+      if (!$('#keysDlg').hidden) closeKeys();
+      else if (!$('#lyFix').hidden) $('#lyFixClose').click();
       else if (!$('#lyEd').hidden) $('#lyEdCancel').click();
       else if (!$('#dlg').hidden) $('#dlgCancel').click();
       else if (!$('#menu').hidden) closeMenu();
@@ -1377,15 +1411,39 @@
       return;
     }
     if ((e.ctrlKey || e.metaKey) && e.key === 'f') { e.preventDefault(); $('#search').focus(); return; }
-    if (typing) return;
-    if (e.key === ' ') { e.preventDefault(); toggle(); }
+    if (typing || modalOpen) return;
+    // keyboard activation of the click-only items (rows, cards, back links, lyric lines)
+    const item = tg.closest?.('.row, .card, .back, [data-goto-artist], .ly:not(.plain) p');
+    if (item && !tg.closest('button') && (e.key === 'Enter' || (e.key === ' ' && !item.matches('.row')))) { e.preventDefault(); item.click(); return; }
+    const native = tg.closest?.('button, select, summary, a[href], input[type=checkbox]');
+    const range = tg.matches?.('input[type=range]');
+    if (e.key === ' ') { if (native) return; e.preventDefault(); toggle(); }
+    else if (e.key.startsWith('Arrow') && (range || tg.matches?.('select'))) return; // the focused control handles its own arrows
     else if (e.key === 'ArrowRight') seekTo(Math.min(durNow(), clock() + 5));
     else if (e.key === 'ArrowLeft') seekTo(Math.max(0, clock() - 5));
     else if (e.key === 'ArrowUp') { e.preventDefault(); if (!LIVE.on) setVolume(audio.volume + 0.05); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); if (!LIVE.on) setVolume(audio.volume - 0.05); }
     else if (e.key === 'n') next(false);
     else if (e.key === 'p') prev();
+    else if (e.key === 'm') $('#bMute').click();
+    else if (e.key === '/') { e.preventDefault(); $('#search').focus(); }
+    else if (e.key === '?') openKeys();
   });
+  const openKeys = () => { $('#keysDlg').hidden = false; $('#closeKeys').focus(); };
+  const closeKeys = () => { $('#keysDlg').hidden = true; };
+  $('#openKeys').addEventListener('click', openKeys);
+  $('#closeKeys').addEventListener('click', closeKeys);
+  $('#keysDlg').addEventListener('mousedown', (e) => { if (e.target.id === 'keysDlg') closeKeys(); });
+
+  // dialogs: remember what had focus, move focus in on open, hand it back on close
+  let lastOutside = null;
+  document.addEventListener('focusin', (e) => { if (!e.target.closest('.modal')) lastOutside = e.target; });
+  $$('.modal').forEach((m) => new MutationObserver(() => {
+    if (!m.hidden) {
+      m._from = lastOutside;
+      if (!m.contains(document.activeElement)) (m.querySelector('input:not([type=checkbox]), textarea, button.accent, button') || m).focus();
+    } else if (m._from && m._from.isConnected) { m._from.focus(); m._from = null; }
+  }).observe(m, { attributes: true, attributeFilter: ['hidden'] }));
 
   // ---------- playlists, queue actions, context menu ----------
   const savePlaylists = () => api.dataSet('playlists', S.playlists);
@@ -1450,31 +1508,95 @@
   }
 
   const menuEl = $('#menu');
-  const closeMenu = () => { menuEl.hidden = true; };
-  function openMenu(id, x, y) {
+  const closeMenu = () => {
+    if (menuEl.hidden) return;
+    menuEl.hidden = true;
+    if (menuEl.contains(document.activeElement) && menuOpener?.isConnected) menuOpener.focus(); // keyboard users land back where they were
+  };
+  let menuOpener = null;
+  function openMenu(id, x, y, qi = null, opener = null) {
     if (!S.byId.get(id)) return;
     const inPl = S.view.type === 'playlist';
+    const mi = (m, label, extra = '') => `<button role="menuitem" data-m="${m}" ${extra}>${label}</button>`;
     menuEl.innerHTML = [
-      '<button data-m="only">Play this song, then similar</button>', '<button data-m="next">Play next</button>', '<button data-m="queue">Add to queue</button>', '<div class="m-sep"></div>', '<div class="m-h">Add to playlist</div>',
-      ...S.playlists.map((p) => `<button data-m="pl" data-pl="${p.id}"><span class="m-ck">${p.ids.includes(id) ? '✓' : ''}</span>${esc(p.name)}</button>`),
-      '<button data-m="newpl">New playlist…</button>', '<div class="m-sep"></div>',
-      inPl ? '<button data-m="remove">Remove from this playlist</button>' : '', '<button data-m="reveal">Show in folder</button>',
-      '<div class="m-sep"></div>', '<div class="m-h">Lyrics</div>', '<button data-m="ly-retry">Search for lyrics again</button>', '<button data-m="ly-fix">Choose a match…</button>', '<button data-m="ly-edit">Add or edit lyrics…</button>',
+      mi('only', 'Play this, then similar songs'), mi('next', 'Play next'), mi('queue', 'Add to queue'),
+      qi != null ? `<div class="m-sep"></div>${mi('qup', 'Move up in queue')}${mi('qdown', 'Move down in queue')}${mi('qremove', 'Remove from queue')}` : '',
+      '<div class="m-sep"></div>', '<div class="m-h">Add to playlist</div>',
+      ...S.playlists.map((p) => mi('pl', `<span class="m-ck">${p.ids.includes(id) ? '✓' : ''}</span>${esc(p.name)}`, `data-pl="${p.id}"`)),
+      mi('newpl', 'New playlist…'),
+      inPl ? `<div class="m-sep"></div>${mi('plup', 'Move up in playlist')}${mi('pldown', 'Move down in playlist')}${mi('remove', 'Remove from this playlist')}` : '',
+      '<div class="m-sep"></div>', mi('reveal', 'Show in folder'),
+      mi('ly-toggle', 'Lyrics <span aria-hidden="true">›</span>', 'aria-expanded="false"'),
+      `<div class="m-sub" hidden>${mi('ly-retry', 'Search for lyrics again')}${mi('ly-fix', 'Choose a match…')}${mi('ly-edit', 'Add or edit lyrics…')}</div>`,
     ].join('');
     menuEl.dataset.id = id;
+    menuEl.dataset.qi = qi ?? '';
+    menuOpener = opener;
     menuEl.hidden = false;
+    menuEl.querySelector('button')?.focus();
     const w = menuEl.offsetWidth, h = menuEl.offsetHeight;
     menuEl.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px';
     menuEl.style.top = Math.max(8, y + h > innerHeight - 8 ? y - h : y) + 'px';
   }
   document.addEventListener('pointerdown', (e) => { if (!menuEl.hidden && !e.target.closest('#menu')) closeMenu(); }, true);
   window.addEventListener('blur', closeMenu);
+  menuEl.addEventListener('keydown', (e) => { // arrows move through the items
+    const i = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!i) return;
+    e.preventDefault();
+    const items = $$('button', menuEl).filter((b) => b.offsetParent !== null);
+    items[(items.indexOf(document.activeElement) + i + items.length) % items.length]?.focus();
+  });
+
+  function queueClear() {
+    if (mix) return toast('Wait for the fade to finish');
+    S.queue.length = S.qi + 1;
+    S.orig = S.queue.slice();
+    S.single = S.auto = false;
+    paintQueue();
+    toast('Cleared what was up next');
+  }
+  function queueEdit(op, qi) {
+    if (mix) return toast('Wait for the fade to finish');
+    const id = S.queue[qi];
+    if (id == null || qi <= S.qi) return;
+    if (op === 'remove') {
+      S.queue.splice(qi, 1);
+      const o = S.orig.indexOf(id);
+      if (o >= 0) S.orig.splice(o, 1);
+    } else {
+      const j = op === 'up' ? qi - 1 : qi + 1;
+      if (j <= S.qi || j >= S.queue.length) return;
+      [S.queue[qi], S.queue[j]] = [S.queue[j], S.queue[qi]];
+    }
+    paintQueue();
+  }
+  function movePlaylistItem(id, d) {
+    const p = curPlaylist();
+    const i = p ? p.ids.indexOf(id) : -1;
+    if (i < 0 || i + d < 0 || i + d >= p.ids.length) return;
+    [p.ids[i], p.ids[i + d]] = [p.ids[i + d], p.ids[i]];
+    savePlaylists();
+    S.view.keepScroll = true;
+    render();
+  }
+
   menuEl.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     const id = menuEl.dataset.id;
     const m = b.dataset.m;
+    if (m === 'ly-toggle') { // opens the lyrics group without closing the menu
+      const sub = $('.m-sub', menuEl);
+      sub.hidden = !sub.hidden;
+      b.setAttribute('aria-expanded', String(!sub.hidden));
+      return;
+    }
+    const qi = menuEl.dataset.qi === '' ? null : +menuEl.dataset.qi;
     closeMenu();
+    if (m === 'qup' || m === 'qdown' || m === 'qremove') return queueEdit(m.slice(1), qi);
+    if (m === 'plup') return movePlaylistItem(id, -1);
+    if (m === 'pldown') return movePlaylistItem(id, 1);
     if (m === 'only') playOnly(id);
     else if (m === 'next' || m === 'queue') enqueue(id, m);
     else if (m === 'reveal') api.reveal(id);
@@ -1536,7 +1658,7 @@
       else if (!ly.instrumental) out.push(b('retry', 'Search again'));
       out.push(b('fix', 'Choose a match…'), b('edit', 'Add lyrics…'));
     } else {
-      if (!ly.synced) out.push(b('sync', 'Time these lyrics'));
+      if (!ly.synced) out.push(b('sync', 'Tap along to time'));
       out.push(b('fix', 'Choose a match…'), b('edit', 'Edit…'));
       if (ly.user) out.push(b('reset', 'Use original'));
     }
@@ -1736,7 +1858,7 @@
     S.viewList = [...none, ...plain];
     const run = S.lyScan?.running;
     const section = (title, list, off) => (list.length ? `<div class="section-t">${title}</div><div class="list">${list.map((t, i) => rowHtml(t, off + i)).join('')}</div>` : '');
-    return `<a class="back" data-view="songs">‹ Songs</a>
+    return `<a class="back" data-view="songs" tabindex="0" role="link">‹ Songs</a>
       <div class="page-h"><h1>Missing lyrics</h1><span class="count">${st ? (none.length + plain.length).toLocaleString() : ''}</span><span class="spacer"></span>
       <button class="chip glass accent" data-act="${run ? 'ly-stop' : 'ly-scan'}">${run ? 'Stop' : 'Search all'}</button></div>
       <p class="hint" id="lyProg">${run ? lyScanLabel() : 'Songs that were looked up without a match, and songs that only have plain, untimed lyrics. “Search all” checks everything that has not been looked up yet. Use the ⋯ button on a song to choose a match, paste lyrics, or time them yourself.'}</p>
@@ -1754,21 +1876,22 @@
 
   const xfLabel = () => (S.xfade ? `Songs overlap for ${S.xfade} seconds` : 'Off: songs play back to back');
   function renderSettings() {
+    const secondOpen = $('#setSecond') ? $('#setSecond').open : S.screens > 1;
     $('#settingsBody').innerHTML = `
       <div class="set-h">Music folders</div>
       ${S.settings.folders.map((f) => `<div class="folder"><span title="${esc(f)}">${esc(f)}</span><button class="icon-btn" data-rm="${esc(f)}" title="Remove">${icon('x')}</button></div>`).join('') || '<div class="folder"><span>No folders yet</span></div>'}
       <div style="display:flex;gap:8px;margin-top:10px"><button class="chip glass accent" id="setAdd">${icon('folder-plus')}Add folder</button><button class="chip glass" id="setScan">Rescan now</button></div>
       <div class="set-h">Lyrics</div>
-      <div class="toggle"><div>Look up lyrics online<small>Sends the song title, artist, album and length to lrclib.net when a song has no .lrc file or embedded lyrics. Results are cached locally.</small></div><button class="switch ${S.settings.onlineLyrics ? 'on' : ''}" id="setLy" aria-label="Toggle online lyrics"></button></div>
+      <div class="toggle"><div>Look up lyrics online<small>Sends the song title, artist, album and length to lrclib.net when a song has no .lrc file or embedded lyrics. Results are cached locally.</small></div><button class="switch ${S.settings.onlineLyrics ? 'on' : ''}" role="switch" aria-checked="${!!(S.settings.onlineLyrics)}" id="setLy" aria-label="Toggle online lyrics"></button></div>
       <div class="toggle"><div>Songs without lyrics<small id="lyScanLabel">${lyScanLabel()}</small></div><div class="btn-pair"><button class="chip glass" id="setLyList">Review list</button><button class="chip glass" id="setLyScan">${S.lyScan?.running ? 'Stop' : 'Search all'}</button></div></div>
       <div class="set-h">Playback</div>
       <div class="toggle"><div>Crossfade<small id="xfLabel">${xfLabel()}</small></div><input type="range" id="setXf" min="0" max="12" step="1" value="${S.xfade}" style="--p:${(S.xfade / 12) * 100}%"></div>
-      <div class="toggle"><div>Keep going after a single song<small>When you pick “Play this song, then similar” from a song's menu, the app scans your library for the best-fitting next songs and builds its own list. Off: it simply stops after that song.</small></div><button class="switch ${S.smartNext ? 'on' : ''}" id="setSmart" aria-label="Toggle keep going after a single song"></button></div>
-      <div class="toggle"><div>Autocue<small>Skips silent intros and outros so songs start and blend where the music does. Each song is analysed the first time it is about to play, then remembered. Albums that run track to track stay gapless.</small></div><button class="switch ${S.autocue ? 'on' : ''}" id="setCue" aria-label="Toggle autocue"></button></div>
-      <div class="set-h">Second screen</div>
-      <div class="toggle"><div>Open Now Playing on another monitor automatically<small>A fullscreen record and lyrics view on your other display whenever one is connected. Press Esc on it to close.</small></div><button class="switch ${S.settings.autoDisplay ? 'on' : ''}" id="setAuto" aria-label="Toggle automatic second screen"></button></div>
-      <div class="toggle"><div>Edge lights<small>Lights that flash around the border of the second screen with the beat. Can also be toggled with the lightning button in the player bar.</small></div><button class="switch ${S.settings.edgeLights ? 'on' : ''}" id="setEdge" aria-label="Toggle edge lights"></button></div>
-      <div class="toggle"><div>Light colour<small>Match the album art, or cycle through the rainbow on every beat.</small></div><select class="chip glass" id="setEdgeCol"><option value="art" ${S.settings.edgeColor !== 'rainbow' ? 'selected' : ''}>Match album art</option><option value="rainbow" ${S.settings.edgeColor === 'rainbow' ? 'selected' : ''}>Rainbow</option></select></div>
+      <div class="toggle"><div>Keep playing similar songs<small>After you pick “Play this, then similar songs” from a song's menu, the app builds the rest of the list from your library. Off: it stops after that song.</small></div><button class="switch ${S.smartNext ? 'on' : ''}" role="switch" aria-checked="${!!(S.smartNext)}" id="setSmart" aria-label="Toggle keep playing similar songs"></button></div>
+      <div class="toggle"><div>Skip silent intros and outros<small>Songs start and blend where the music does. Each song is analysed the first time it is about to play, then remembered. Albums that run track to track stay gapless.</small></div><button class="switch ${S.autocue ? 'on' : ''}" role="switch" aria-checked="${!!(S.autocue)}" id="setCue" aria-label="Toggle autocue"></button></div>
+      <details class="set-d" id="setSecond" ${secondOpen ? 'open' : ''}><summary class="set-h">Second screen${S.screens > 1 ? '' : ' (no second monitor found)'}</summary>
+      <div class="toggle"><div>Open Now Playing on another monitor automatically<small>A fullscreen record and lyrics view on your other display whenever one is connected. Press Esc on it to close.</small></div><button class="switch ${S.settings.autoDisplay ? 'on' : ''}" role="switch" aria-checked="${!!(S.settings.autoDisplay)}" id="setAuto" aria-label="Toggle automatic second screen"></button></div>
+      <div class="toggle"><div>Screen-edge lights<small>Lights that flash around the border of the second screen with the beat.</small></div><button class="switch ${S.settings.edgeLights ? 'on' : ''}" role="switch" aria-checked="${!!(S.settings.edgeLights)}" id="setEdge" aria-label="Toggle screen-edge lights"></button></div>
+      <div class="toggle"><div>Light colour<small>Match the album art, or cycle through the rainbow on every beat.</small></div><select class="chip glass" id="setEdgeCol"><option value="art" ${S.settings.edgeColor !== 'rainbow' ? 'selected' : ''}>Match album art</option><option value="rainbow" ${S.settings.edgeColor === 'rainbow' ? 'selected' : ''}>Rainbow</option></select></div></details>
       <div class="set-h">Library</div><div style="color:var(--text-dim)">${S.tracks.length.toLocaleString()} songs · ${S.albums.length.toLocaleString()} albums · ${S.artists.length.toLocaleString()} artists</div>`;
   }
   const openSettings = () => { renderSettings(); $('#modal').hidden = false; };
@@ -1811,6 +1934,7 @@
   }
 
   api.onScan(({ done, total }) => {
+    if (!S.scanning) return; // a progress event that lands after the scan finished must not bring the bar back
     $('#scan').hidden = false;
     $('#scanTxt').textContent = `Scanning ${done.toLocaleString()} / ${total.toLocaleString()}`;
     $('#scanBar').style.width = (total ? (done / total) * 100 : 0) + '%';
@@ -1874,7 +1998,9 @@
   api.onDisplayChanged(({ open, screens }) => {
     mirror.on = open && !DISPLAY;
     S.screens = screens;
+    if (!$('#modal').hidden) renderSettings();
     $('#bDisplay').classList.toggle('on', mirror.on);
+    $('#bDisplay').setAttribute('aria-pressed', mirror.on);
   });
   api.onMirrorRequest(() => {
     pushEdge();
@@ -1905,6 +2031,7 @@
     S.repeat = saved.repeat || 'off';
     S.vizOn = saved.vizOn !== false;
     $('#bViz').classList.toggle('on', S.vizOn);
+    $('#bViz').setAttribute('aria-pressed', S.vizOn);
     setVolume(saved.volume ?? 0.8);
     S.xfade = Math.max(0, Math.min(12, saved.xfade ?? 6));
     S.autocue = saved.autocue !== false;
@@ -1918,7 +2045,6 @@
     const lib = await api.getLibrary();
     S.settings = lib.settings;
     S.tracks = lib.tracks;
-    $('#bEdge').classList.toggle('on', !!S.settings.edgeLights);
     buildIndex();
     render();
 

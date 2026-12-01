@@ -38,6 +38,7 @@
     <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></g></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-live" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="1.8" fill="currentColor"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></g></symbol>
+    <symbol id="i-keys" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M7 14h10"/></g></symbol>
     <symbol id="i-viz" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></g></symbol>
   </defs>
 </svg>
@@ -52,13 +53,14 @@
   <header class="topbar">
     <label class="search glass pill">
       <svg class="ic"><use href="#i-search"/></svg>
-      <input id="search" type="text" placeholder="Search your library" spellcheck="false" autocomplete="off">
+      <input id="search" type="text" placeholder="Search your library" aria-label="Search your library" spellcheck="false" autocomplete="off">
+      <button class="clear" id="searchClear" aria-label="Clear search" hidden><svg class="ic"><use href="#i-x"/></svg></button>
     </label>
   </header>
 
   <aside class="sidebar glass">
     <div class="brand"><span class="brand-dot"></span>Wavelength</div>
-    <nav id="nav">
+    <nav id="nav" aria-label="Library">
       <button data-view="now"><svg class="ic"><use href="#i-now"/></svg>Now Playing</button>
       <button data-view="songs"><svg class="ic"><use href="#i-songs"/></svg>Songs</button>
       <button data-view="albums"><svg class="ic"><use href="#i-albums"/></svg>Albums</button>
@@ -72,10 +74,11 @@
       <div class="scan-txt" id="scanTxt"></div>
       <div class="scan-bar"><i id="scanBar"></i></div>
     </div>
+    <button class="nav-btn" id="openKeys"><svg class="ic"><use href="#i-keys"/></svg>Shortcuts</button>
     <button class="nav-btn" id="openSettings"><svg class="ic"><use href="#i-sliders"/></svg>Settings</button>
   </aside>
 
-  <main id="main"></main>
+  <main id="main" tabindex="-1"></main>
 
   <footer class="player glass">
     <div class="p-left">
@@ -87,61 +90,60 @@
     </div>
     <div class="p-center">
       <div class="controls">
-        <button class="icon-btn" id="bShuffle" title="Shuffle"><svg class="ic"><use href="#i-shuffle"/></svg></button>
-        <button class="icon-btn" id="bPrev" title="Previous"><svg class="ic lg"><use href="#i-prev"/></svg></button>
-        <button class="play-btn" id="bPlay" title="Play / Pause (Space)"><svg class="ic xl"><use id="playUse" href="#i-play"/></svg></button>
-        <button class="icon-btn" id="bNext" title="Next"><svg class="ic lg"><use href="#i-next"/></svg></button>
-        <button class="icon-btn" id="bRepeat" title="Repeat"><svg class="ic"><use href="#i-repeat"/></svg></button>
+        <button class="icon-btn" id="bShuffle" title="Shuffle" aria-label="Shuffle" aria-pressed="false"><svg class="ic"><use href="#i-shuffle"/></svg></button>
+        <button class="icon-btn" id="bPrev" title="Previous (P)" aria-label="Previous"><svg class="ic lg"><use href="#i-prev"/></svg></button>
+        <button class="play-btn" id="bPlay" title="Play / Pause (Space)" aria-label="Play or pause"><svg class="ic xl"><use id="playUse" href="#i-play"/></svg></button>
+        <button class="icon-btn" id="bNext" title="Next (N)" aria-label="Next"><svg class="ic lg"><use href="#i-next"/></svg></button>
+        <button class="icon-btn" id="bRepeat" title="Repeat: off" aria-label="Repeat: off"><svg class="ic"><use href="#i-repeat"/></svg></button>
       </div>
       <div class="seekrow">
         <span class="time" id="tCur">0:00</span>
-        <input type="range" id="seek" min="0" max="1000" value="0" step="1">
+        <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Seek">
         <span class="time" id="tDur">0:00</span>
       </div>
     </div>
     <div class="p-right">
-      <button class="live-btn" id="bLive" title="Live: show lyrics and the visualizer for whatever your PC is playing (Spotify, YouTube Music…)"><svg class="ic"><use href="#i-live"/></svg>Live</button>
+      <button class="live-btn" id="bLive" aria-pressed="false" title="Live: show lyrics and the visualizer for whatever your PC is playing (Spotify, YouTube Music…)"><svg class="ic"><use href="#i-live"/></svg>Live</button>
       <span class="sep"></span>
-      <button class="icon-btn" id="bEdge" title="Edge lights on second screen"><svg class="ic"><use href="#i-bolt"/></svg></button>
-      <button class="icon-btn" id="bDisplay" title="Show on second screen"><svg class="ic"><use href="#i-screen"/></svg></button>
-      <button class="icon-btn" id="bViz" title="Visualizer"><svg class="ic"><use href="#i-viz"/></svg></button>
-      <button class="icon-btn" id="bMute" title="Mute"><svg class="ic"><use id="volUse" href="#i-volume"/></svg></button>
-      <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8">
+      <button class="icon-btn" id="bDisplay" title="Show on second screen" aria-label="Show on second screen" aria-pressed="false"><svg class="ic"><use href="#i-screen"/></svg></button>
+      <button class="icon-btn" id="bViz" title="Visualizer" aria-label="Visualizer" aria-pressed="true"><svg class="ic"><use href="#i-viz"/></svg></button>
+      <button class="icon-btn" id="bMute" title="Mute (M)" aria-label="Mute"><svg class="ic"><use id="volUse" href="#i-volume"/></svg></button>
+      <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8" aria-label="Volume">
     </div>
   </footer>
 </div>
 
 <div class="modal" id="modal" hidden>
-  <div class="sheet glass" role="dialog" aria-label="Settings">
-    <div class="sheet-h"><h2>Settings</h2><button class="icon-btn" id="closeSettings"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="sheet glass" role="dialog" aria-modal="true" aria-label="Settings">
+    <div class="sheet-h"><h2>Settings</h2><button class="icon-btn" id="closeSettings" aria-label="Close settings" title="Close"><svg class="ic"><use href="#i-x"/></svg></button></div>
     <div class="sheet-b" id="settingsBody"></div>
   </div>
 </div>
 <div class="modal" id="dlg" hidden>
-  <form class="sheet glass small" id="dlgForm">
+  <form class="sheet glass small" id="dlgForm" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
     <div class="sheet-h"><h2 id="dlgTitle"></h2></div>
     <input type="text" id="dlgInput" maxlength="80" spellcheck="false" autocomplete="off">
     <div class="dlg-btns"><button type="button" class="chip glass" id="dlgCancel">Cancel</button><button type="submit" class="chip glass accent" id="dlgOk">Save</button></div>
   </form>
 </div>
 <div class="modal" id="lyEd" hidden>
-  <form class="sheet glass wide" id="lyEdForm">
+  <form class="sheet glass wide" id="lyEdForm" role="dialog" aria-modal="true" aria-label="Lyrics">
     <div class="sheet-h"><h2>Lyrics</h2></div>
     <div class="ed-song" id="lyEdSong"></div>
     <textarea id="lyEdText" spellcheck="false" placeholder="Paste the lyrics here. Plain text works, and so do timed lines like [01:23.45] words."></textarea>
     <div class="dlg-btns"><button type="button" class="chip glass" id="lyEdFile">Open a .lrc / .txt file…</button><span class="spacer"></span>
-      <button type="button" class="chip glass" id="lyEdCancel">Cancel</button><button type="button" class="chip glass" id="lyEdSync">Time it while playing…</button><button type="submit" class="chip glass accent">Save</button></div>
+      <button type="button" class="chip glass" id="lyEdCancel">Cancel</button><button type="button" class="chip glass" id="lyEdSync">Tap along to time…</button><button type="submit" class="chip glass accent">Save</button></div>
   </form>
 </div>
 <div class="modal" id="lyFix" hidden>
-  <div class="sheet glass wide">
+  <div class="sheet glass wide" role="dialog" aria-modal="true" aria-label="Choose lyrics">
     <div class="sheet-h"><h2>Choose lyrics</h2><button class="icon-btn" id="lyFixClose" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <form class="fix-q" id="lyFixForm"><input type="text" id="lyFixTitle" placeholder="Title" spellcheck="false" autocomplete="off"><input type="text" id="lyFixArtist" placeholder="Artist" spellcheck="false" autocomplete="off"><button type="submit" class="chip glass accent">Search</button></form>
     <div class="fix-list" id="lyFixList"></div>
   </div>
 </div>
 <div class="modal sync" id="lySync" hidden>
-  <div class="sheet glass wide" id="lySyncBox" tabindex="-1">
+  <div class="sheet glass wide" id="lySyncBox" tabindex="-1" role="dialog" aria-modal="true" aria-label="Tap along">
     <div class="sheet-h"><h2>Tap along</h2><span class="sync-t"><span id="lySyncCount"></span> · <span id="lySyncTime">0:00</span></span></div>
     <p class="sync-help">Press <kbd>Space</kbd> the moment each line starts being sung. <kbd>Backspace</kbd> undoes the last tap.</p>
     <div class="sync-lines" id="lySyncLines"></div>
@@ -149,9 +151,27 @@
       <button type="button" class="chip glass" id="lySyncCancel" tabindex="-1">Cancel</button><button type="button" class="chip glass accent" id="lySyncTap" tabindex="-1">Tap</button></div>
   </div>
 </div>
-<div class="menu glass" id="menu" hidden></div>
+<div class="modal" id="keysDlg" hidden>
+  <div class="sheet glass small" role="dialog" aria-modal="true" aria-labelledby="keysTitle">
+    <div class="sheet-h"><h2 id="keysTitle">Shortcuts</h2><button class="icon-btn" id="closeKeys" aria-label="Close shortcuts" title="Close"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <dl class="keys">
+      <dt><kbd>Space</kbd></dt><dd>Play / pause</dd>
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Back / forward 5 seconds</dd>
+      <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Volume</dd>
+      <dt><kbd>N</kbd> <kbd>P</kbd></dt><dd>Next / previous song</dd>
+      <dt><kbd>M</kbd></dt><dd>Mute</dd>
+      <dt><kbd>/</kbd> <kbd>Ctrl</kbd>+<kbd>F</kbd></dt><dd>Search</dd>
+      <dt><kbd>?</kbd></dt><dd>This list</dd>
+      <dt><kbd>Enter</kbd></dt><dd>Open or play the focused item</dd>
+      <dt>Right-click</dt><dd>Song menu (also the ⋯ button)</dd>
+      <dt>Click a lyric</dt><dd>Jump to that line</dd>
+      <dt>Drag the record</dt><dd>Scratch to seek; double-click to change vinyl</dd>
+    </dl>
+  </div>
+</div>
+<div class="menu glass" id="menu" hidden role="menu"></div>
 <canvas id="edge" hidden></canvas>
-<div class="toast glass pill" id="toast" hidden></div>
+<div class="toast glass pill" id="toast" role="status" aria-live="polite" hidden></div>
 
 <audio id="audio" crossorigin="anonymous" preload="auto"></audio>
 <audio id="audio2" crossorigin="anonymous" preload="auto"></audio>

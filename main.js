@@ -236,7 +236,7 @@ function lyricQueries(t, over) {
 }
 
 async function lrclibJson(pathAndQuery, retried = false) {
-  const r = await net.fetch((process.env.AV_LRCLIB || 'https://lrclib.net/api/') + pathAndQuery, { headers: { 'User-Agent': APP_NAME + '/0.2 (local music player)' }, signal: AbortSignal.timeout(8000) });
+  const r = await net.fetch((process.env.AV_LRCLIB || 'https://lrclib.net/api/') + pathAndQuery, { headers: { 'User-Agent': APP_NAME + '/' + app.getVersion() + ' (local music player)' }, signal: AbortSignal.timeout(8000) });
   if (r.status === 404) return null; // "no match"
   if (r.status >= 500 && !retried) return lrclibJson(pathAndQuery, true);
   if (!r.ok) throw new Error('lrclib ' + r.status); // 5xx / rate limit: the lookup could not run, so it must not be cached as a miss
@@ -351,7 +351,7 @@ async function onlineLyrics(t, force) {
 async function fetchOvh(t) {
   const title = cleanTitle(unmojibake(t.title)), artist = firstArtist(unmojibake(t.artist || t.albumArtist || ''));
   if (!title || !artist) return null;
-  const r = await net.fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`, { headers: { 'User-Agent': APP_NAME + '/0.2 (local music player)' }, signal: AbortSignal.timeout(8000) });
+  const r = await net.fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`, { headers: { 'User-Agent': APP_NAME + '/' + app.getVersion() + ' (local music player)' }, signal: AbortSignal.timeout(8000) });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error('ovh ' + r.status);
   const txt = String((await r.json()).lyrics || '').replace(/\r/g, '').trim();

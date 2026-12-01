@@ -19,7 +19,7 @@
     "electron-builder": "^26.18.0",
     "electron": "^45.1.0"
   },
-  "author": "Wavelength",
+  "author": "Abhi Mokkapati",
   "build": {
     "appId": "com.wavelength.player",
     "productName": "Wavelength",

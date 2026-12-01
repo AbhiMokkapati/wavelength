@@ -266,6 +266,7 @@
     b.className = 'icon-btn';
     b.id = 'bEq';
     b.title = 'Equalizer';
+    b.setAttribute('aria-label', 'Equalizer');
     b.innerHTML = '<svg class="ic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 4v16M12 4v16M19 4v16"/><circle cx="5" cy="14" r="2" fill="currentColor"/><circle cx="12" cy="8" r="2" fill="currentColor"/><circle cx="19" cy="15" r="2" fill="currentColor"/></g></svg>';
     mute.before(b);
     buildPanel();
