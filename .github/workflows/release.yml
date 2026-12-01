@@ -1,0 +1,36 @@
+# Builds the Windows installer on GitHub's runner and attaches it to the release.
+# (Local builds can fail where Windows Smart App Control blocks the unsigned temp installer electron-builder runs.)
+name: Release installer
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach the installer to
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx electron-builder --win nsis --publish never
+      - name: Attach installer to release
+        shell: pwsh
+        run: gh release upload $env:TAG (Get-ChildItem "dist/Wavelength Setup *.exe").FullName --clobber
